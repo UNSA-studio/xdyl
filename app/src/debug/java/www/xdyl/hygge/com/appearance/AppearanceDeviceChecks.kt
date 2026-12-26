@@ -11,7 +11,7 @@ import android.view.View
 import android.widget.TextView
 
 /** 无额外依赖的真机回归。只操作 debug 隔离测试页，不读写用户配置。 */
-class AppearanceInstrumentation : Instrumentation() {
+open class AppearanceDeviceChecks : Instrumentation() {
     private var passed = 0
     override fun onCreate(arguments: Bundle?) { super.onCreate(arguments); start() }
     private fun mutate(action: () -> Unit) { runOnMainSync(action); waitForIdleSync(); Thread.sleep(120); waitForIdleSync() }
