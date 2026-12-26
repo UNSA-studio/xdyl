@@ -91,15 +91,31 @@ object ImageActions {
                     val req = okhttp3.Request.Builder().url(url)
                         .header("User-Agent", "NebulaUpdater-Android/1.0")
                         .build()
-                    val bytes = client.newCall(req).execute().use { resp ->
+                    client.newCall(req).execute().use { resp ->
                         if (!resp.isSuccessful) throw RuntimeException("HTTP ${resp.code}")
-                        resp.body?.bytes() ?: throw RuntimeException("响应为空")
+                        val body = resp.body ?: throw RuntimeException("响应为空")
+                        if (body.contentLength() > MediaLimits.MAX_IMAGE_BYTES) {
+                            throw RuntimeException("图片文件过大，超过 16 MiB")
+                        }
+                        val ext = url.substringAfterLast('.', "jpg").substringBefore('?')
+                            .filter { it.isLetterOrDigit() }.take(5).ifBlank { "jpg" }
+                        dir.mkdirs()
+                        val out = File(dir, "img_${System.currentTimeMillis()}.$ext")
+                        val part = File(dir, ".${out.name}.part")
+                        try {
+                            body.byteStream().use { input ->
+                                part.outputStream().use { output ->
+                                    if (MediaLimits.copyBounded(input, output) == 0L) {
+                                        throw RuntimeException("响应为空")
+                                    }
+                                }
+                            }
+                            FileSafety.publish(part, out)
+                            out
+                        } finally {
+                            part.delete()
+                        }
                     }
-                    val ext = url.substringAfterLast('.', "jpg").substringBefore('?').take(5)
-                    dir.mkdirs()
-                    val out = File(dir, "img_${System.currentTimeMillis()}.$ext")
-                    out.writeBytes(bytes)
-                    out
                 }
                 Toast.makeText(activity, "已保存到：${file.absolutePath}", Toast.LENGTH_LONG).show()
             } catch (e: Exception) {

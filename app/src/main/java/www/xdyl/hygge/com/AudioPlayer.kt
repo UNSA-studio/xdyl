@@ -201,7 +201,9 @@ object AudioPlayer {
         seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
                 if (fromUser && durationMs > 0) {
-                    seekTo(progress * durationMs / 1000)
+                    val target = (progress.toLong() * durationMs.toLong() / 1000L)
+                        .coerceIn(0L, durationMs.toLong()).toInt()
+                    seekTo(target)
                 }
             }
 

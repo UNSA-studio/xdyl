@@ -119,20 +119,20 @@ object ChatPage {
             val c = lastConvContainer
             if (c != null && c.isAttachedToWindow) {
                 refreshConversationList(c)
-                // 每 5 个 tick（约 20 秒）向后端同步一次：
+                // 每 8 个 tick（约 32 秒）向后端同步一次：
                 // 以前只在进入聊天窗口时才 pull，停在列表页永远收不到新消息。
                 convNetTick++
                 if (convNetTick % 8 == 0) {
                     val act = c.context as? AppCompatActivity
                     if (act != null) {
                         Thread {
-                            val updated = try {
+                            val outcome = try {
                                 pullMessages(act, "")
                             } catch (e: Exception) {
                                 LogManager.w("[CHAT] 列表同步失败：${e.message}")
-                                false
+                                PullOutcome(false, false)
                             }
-                            if (updated) {
+                            if (outcome.updated) {
                                 act.runOnUiThread {
                                     lastConvContainer?.let { refreshConversationList(it) }
                                 }
@@ -713,40 +713,59 @@ object ChatPage {
         activeDialog = dialog
 
         // 轮询：基础 15 秒；连续失败时指数退避（最多 60 秒）
-        // 背景：这条网络对高频连接会直接 RST，原来 8 秒一次 + 4 个端点等于每 2 秒建连，必然被封
+        // 背景：这条网络对高频连接会直接 RST，避免上一轮未结束时又创建下一轮连接。
         val pollHandler = android.os.Handler(android.os.Looper.getMainLooper())
         var pollFail = 0
+        var polling = false
+        var stopped = false
         val poller = object : Runnable {
             override fun run() {
+                if (stopped || !dialog.isShowing || !ChatIdentity.isCurrent(activity, owner)) return
+                if (polling) {
+                    pollHandler.postDelayed(this, 1000L)
+                    return
+                }
+                polling = true
                 Thread {
-                    if (!ChatIdentity.isCurrent(activity, owner)) return@Thread
-                    val got = pullMessages(activity, peerKey)
-                    if (got) {
-                        pollFail = 0
-                        activity.runOnUiThread {
-                            if (ChatIdentity.isCurrent(activity, owner)) { ChatStore.clearUnread(activity, peerKey, owner); render() }
+                    var got = false
+                    var success = false
+                    if (ChatIdentity.isCurrent(activity, owner)) {
+                        val outcome = try {
+                            pullMessages(activity, peerKey)
+                        } catch (_: Throwable) {
+                            PullOutcome(false, false)
                         }
-                    } else {
-                        pollFail++
+                        success = outcome.success
+                        got = outcome.updated
+                        if (success) pollFail = 0 else pollFail++
+                    }
+                    val factor = when {
+                        pollFail <= 1 -> 1L
+                        pollFail == 2 -> 2L
+                        else -> 4L
+                    }
+                    val next = (15000L * factor).coerceAtMost(60000L)
+                    activity.runOnUiThread {
+                        polling = false
+                        if (stopped || !dialog.isShowing || !ChatIdentity.isCurrent(activity, owner)) return@runOnUiThread
+                        if (got) {
+                            ChatStore.clearUnread(activity, peerKey, owner)
+                            render()
+                        }
+                        pollHandler.postDelayed(poller, next)
                     }
                 }.start()
-                val factor = when {
-                    pollFail <= 1 -> 1L
-                    pollFail == 2 -> 2L
-                    else -> 4L
-                }
-                val next = (3000L * factor).coerceAtMost(20000L)
-                pollHandler.postDelayed(this, next)
             }
         }
         dialog.setOnDismissListener {
+            stopped = true
             pollHandler.removeCallbacks(poller)
             activeRender = null
             if (activeDialog === dialog) activeDialog = null
         }
         dialog.setOnShowListener {
         }
-        android.os.Handler(android.os.Looper.getMainLooper()).post(poller)
+        pollHandler.post(poller)
     }
 
     /**
@@ -1055,61 +1074,63 @@ object ChatPage {
      */
     private val pullLock = java.util.concurrent.locks.ReentrantLock()
 
-    private fun pullMessages(activity: AppCompatActivity, peerKey: String): Boolean {
-        if (!pullLock.tryLock()) return false
+    private data class PullOutcome(val success: Boolean, val updated: Boolean)
+
+    private fun pullMessages(activity: AppCompatActivity, peerKey: String): PullOutcome {
+        if (!pullLock.tryLock()) return PullOutcome(true, false)
         try {
-        val owner = ChatIdentity.current(activity) ?: return false
-        if (owner.server.isBlank()) return false
-        try {
-            var updated = false
-            val keyAttempts = mutableMapOf<String, ByteArray?>()
-            fun deliver(o: org.json.JSONObject, retry: Boolean): Boolean {
-                if (!ChatIdentity.isCurrent(activity, owner)) return false
-                val from = o.optString("from")
-                val to = o.optString("to")
-                val peer = when { to == owner.username -> from; from == owner.username -> to; else -> return true }
-                if (peer.isBlank() || peer == owner.username) return true
-                val id = o.optString("msgId").ifBlank { "srv-${o.optLong("seq")}" }
-                val existing = ChatStore.loadMessages(activity, peer, owner).firstOrNull { it.id == id }
-                if (existing != null) {
+            val owner = ChatIdentity.current(activity) ?: return PullOutcome(false, false)
+            if (owner.server.isBlank()) return PullOutcome(false, false)
+            try {
+                var updated = false
+                val keyAttempts = mutableMapOf<String, ByteArray?>()
+                fun deliver(o: org.json.JSONObject, retry: Boolean): Boolean {
+                    if (!ChatIdentity.isCurrent(activity, owner)) return false
+                    val from = o.optString("from")
+                    val to = o.optString("to")
+                    val peer = when { to == owner.username -> from; from == owner.username -> to; else -> return true }
+                    if (peer.isBlank() || peer == owner.username) return true
+                    val id = o.optString("msgId").ifBlank { "srv-${o.optLong("seq")}" }
+                    val existing = ChatStore.loadMessages(activity, peer, owner).firstOrNull { it.id == id }
+                    if (existing != null) {
+                        val saved = ChatStore.appendMessage(activity, peer,
+                            existing.copy(state = if (existing.outgoing) "sent" else existing.state), owner)
+                        if (saved) ChatStore.removePending(activity, owner, o)
+                        return saved
+                    }
+                    val key = if (keyAttempts.containsKey(peer)) keyAttempts[peer] else {
+                        ensureSessionKey(activity, peer, owner.username).also { keyAttempts[peer] = it }
+                    }
+                    val plain = key?.let { ChatCrypto.decrypt(it, o.optString("cipher")) }
+                    if (plain == null) {
+                        ChatCrypto.invalidateSessionKey(peer, owner.scope)
+                        // The cursor may advance ONLY after this ciphertext is durable and retryable.
+                        return if (retry) false else ChatStore.defer(activity, owner, o)
+                    }
                     val saved = ChatStore.appendMessage(activity, peer,
-                        existing.copy(state = if (existing.outgoing) "sent" else existing.state), owner)
-                    if (saved) ChatStore.removePending(activity, owner, o)
+                        ChatStore.Message(id, from, to, plain, o.optLong("ts", System.currentTimeMillis()),
+                            outgoing = from == owner.username, state = if (from == owner.username) "sent" else "delivered"), owner)
+                    if (saved) { updated = true; ChatStore.removePending(activity, owner, o) }
                     return saved
                 }
-                val key = if (keyAttempts.containsKey(peer)) keyAttempts[peer] else {
-                    ensureSessionKey(activity, peer, owner.username).also { keyAttempts[peer] = it }
+                ChatStore.pending(activity, owner).take(50).forEach { deliver(it, retry = true) }
+                var cursor = ChatStore.cursor(activity, owner)
+                repeat(50) {
+                    if (!ChatIdentity.isCurrent(activity, owner)) return PullOutcome(false, updated)
+                    val page = ChatApi.pullPage(activity, cursor) ?: return PullOutcome(false, updated)
+                    if (!ChatIdentity.isCurrent(activity, owner)) return PullOutcome(false, updated)
+                    for (item in page.items) if (!deliver(item, retry = false)) return PullOutcome(false, updated)
+                    if (page.nextCursor > cursor) {
+                        if (!ChatStore.saveCursor(activity, owner, page.nextCursor)) return PullOutcome(false, updated)
+                        cursor = page.nextCursor
+                    } else return PullOutcome(true, updated)
+                    if (!page.hasMore || page.items.isEmpty()) return PullOutcome(true, updated)
                 }
-                val plain = key?.let { ChatCrypto.decrypt(it, o.optString("cipher")) }
-                if (plain == null) {
-                    ChatCrypto.invalidateSessionKey(peer, owner.scope)
-                    // The cursor may advance ONLY after this ciphertext is durable and retryable.
-                    return if (retry) false else ChatStore.defer(activity, owner, o)
-                }
-                val saved = ChatStore.appendMessage(activity, peer,
-                    ChatStore.Message(id, from, to, plain, o.optLong("ts", System.currentTimeMillis()),
-                        outgoing = from == owner.username, state = if (from == owner.username) "sent" else "delivered"), owner)
-                if (saved) { updated = true; ChatStore.removePending(activity, owner, o) }
-                return saved
+                return PullOutcome(true, updated)
+            } catch (e: Exception) {
+                LogManager.w("[CHAT] 同步未完成，游标/待重试密文保留: ${e.message}")
+                return PullOutcome(false, false)
             }
-            ChatStore.pending(activity, owner).take(50).forEach { deliver(it, retry = true) }
-            var cursor = ChatStore.cursor(activity, owner)
-            repeat(50) {
-                if (!ChatIdentity.isCurrent(activity, owner)) return updated
-                val page = ChatApi.pullPage(activity, cursor) ?: return updated
-                if (!ChatIdentity.isCurrent(activity, owner)) return updated
-                for (item in page.items) if (!deliver(item, retry = false)) return updated
-                if (page.nextCursor > cursor) {
-                    if (!ChatStore.saveCursor(activity, owner, page.nextCursor)) return updated
-                    cursor = page.nextCursor
-                } else return updated
-                if (!page.hasMore || page.items.isEmpty()) return updated
-            }
-            return updated
-        } catch (e: Exception) {
-            LogManager.w("[CHAT] 同步未完成，游标/待重试密文保留: ${e.message}")
-            return false
-        }
         } finally { pullLock.unlock() }
     }
 }

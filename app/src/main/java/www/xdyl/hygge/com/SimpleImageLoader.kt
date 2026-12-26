@@ -1,7 +1,6 @@
 package www.xdyl.hygge.com
 
 import android.content.Context
-import android.graphics.BitmapFactory
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.os.Handler
@@ -56,9 +55,10 @@ object SimpleImageLoader {
     private val executor = Executors.newFixedThreadPool(4)
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    /** 静态图内存缓存（按条目数限制；GIF 不在此缓存） */
-    private val cache = object : LruCache<String, Drawable>(80) {
-        override fun sizeOf(key: String, value: Drawable): Int = 1
+    /** 静态图内存缓存（按解码后的字节数限制；GIF 不在此缓存） */
+    private val cache = object : LruCache<String, Drawable>(16 * 1024) {
+        override fun sizeOf(key: String, value: Drawable): Int =
+            ((value as? BitmapDrawable)?.bitmap?.byteCount?.div(1024) ?: 1).coerceAtLeast(1)
     }
 
     /**
@@ -95,7 +95,10 @@ object SimpleImageLoader {
 
     /** 移除某个 URL 的缓存（内存 + 磁盘） */
     fun removeCache(context: Context, url: String) {
-        cache.remove(url)
+        synchronized(cacheLock) {
+            cache.remove(url)
+            gifBytesCache.remove(url)
+        }
         runCatching { diskFile(context, url).delete() }
     }
 
@@ -132,10 +135,12 @@ object SimpleImageLoader {
             val cachedBytes = gifBytesCache.get(url)
             if (cachedBytes != null) {
                 executor.execute {
-                    var d: Drawable? = runCatching { GifDrawable(cachedBytes) }.getOrNull()
+                    var d: Drawable? = runCatching {
+                        if (SafeImageDecoder.dimensionsWithin(cachedBytes, 2048)) GifDrawable(cachedBytes) else null
+                    }.getOrNull()
                     if (d == null) {
                         // 动图解码失败：回退静态首帧，避免整块空白
-                        val bmp = BitmapFactory.decodeByteArray(cachedBytes, 0, cachedBytes.size)
+                        val bmp = SafeImageDecoder.bitmap(cachedBytes)
                         if (bmp != null) d = BitmapDrawable(context.resources, bmp)
                     }
                     val result = d ?: return@execute
@@ -163,7 +168,13 @@ object SimpleImageLoader {
                 // 磁盘缓存
                 var bytes: ByteArray? = null
                 if (file.exists() && file.length() > 0) {
-                    bytes = runCatching { file.readBytes() }.getOrNull()
+                    if (file.length() > MediaLimits.MAX_IMAGE_BYTES) {
+                        runCatching { file.delete() }
+                    } else {
+                        bytes = runCatching {
+                            file.inputStream().use { MediaLimits.readBounded(it) }
+                        }.getOrNull()
+                    }
                     if (bytes == null || bytes.isEmpty()) {
                         file.delete()
                         bytes = null
@@ -177,7 +188,9 @@ object SimpleImageLoader {
                         .build()
                     client.newCall(req).execute().use { resp ->
                         if (!resp.isSuccessful) return@execute
-                        bytes = resp.body?.bytes() ?: return@execute
+                        val body = resp.body ?: return@execute
+                        if (body.contentLength() > MediaLimits.MAX_IMAGE_BYTES) return@execute
+                        bytes = body.byteStream().use { MediaLimits.readBounded(it) }
                     }
                     val d = bytes ?: return@execute
                     // 直接写盘（tmp+rename 在部分机型/时机下会失败，导致缓存永不命中）
@@ -199,14 +212,16 @@ object SimpleImageLoader {
                         if (generation == cacheGeneration.get()) gifBytesCache.put(url, data)
                     }
                     // 每个 View 独立实例（不复用缓存，避免 setVisible 互相干扰）
-                    val gif = runCatching { GifDrawable(data) }.getOrNull()
+                    val gif = runCatching {
+                        if (SafeImageDecoder.dimensionsWithin(data, 2048)) GifDrawable(data) else null
+                    }.getOrNull()
                     if (gif != null) {
                         gif.loopCount = 0
                         drawable = gif
                     }
                 }
                 if (drawable == null) {
-                    val bmp = BitmapFactory.decodeByteArray(data, 0, data.size)
+                    val bmp = SafeImageDecoder.bitmap(data)
                     if (bmp != null) {
                         drawable = BitmapDrawable(context.resources, bmp)
                         synchronized(cacheLock) {

@@ -86,6 +86,8 @@ class UpdateRegressionTest {
         val row = ModManifest.parse(csv).single()
         assertEquals("mod,name.jar", row.name)
         assertEquals(5L, row.size)
+        val noHeader = "mod.jar,today,5,${"a".repeat(32)},${"b".repeat(64)}"
+        assertEquals("mod.jar", ModManifest.parse(noHeader).single().name)
     }
 
     @Test fun manifestRejectsEmptyListsMalformedRowsAndDuplicateNames() {

@@ -439,7 +439,9 @@ class MainActivity : AppCompatActivity() {
             object : android.widget.SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
                     if (fromUser && AudioPlayer.durationMs > 0) {
-                        AudioPlayer.seekTo(progress * AudioPlayer.durationMs / 1000)
+                        val target = (progress.toLong() * AudioPlayer.durationMs.toLong() / 1000L)
+                            .coerceIn(0L, AudioPlayer.durationMs.toLong()).toInt()
+                        AudioPlayer.seekTo(target)
                     }
                 }
                 override fun onStartTrackingTouch(sb: android.widget.SeekBar?) {}
@@ -484,6 +486,8 @@ class MainActivity : AppCompatActivity() {
             exportLogToFile()
         }
         loadDailyQuote()
+        // 设置页可能刚刚修改了版本目录；每次回到主页都重新解析，禁止复用旧缓存。
+        refreshTargetModsDir()
         val choreographer = android.view.Choreographer.getInstance()
         choreographer.removeFrameCallback(lyricFrameCallback)
         choreographer.postFrameCallback(lyricFrameCallback)
@@ -522,9 +526,10 @@ class MainActivity : AppCompatActivity() {
         if (uri == null) return@registerForActivityResult
         scope.launch {
             try {
-                val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                    ?: throw RuntimeException("无法读取所选文件")
                 val up = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val bytes = contentResolver.openInputStream(uri)?.use {
+                        MediaLimits.readBounded(it, MediaLimits.MAX_AVATAR_BYTES)
+                    } ?: throw RuntimeException("无法读取所选文件")
                     api.uploadImage(bytes, "avatar_${System.currentTimeMillis()}.jpg")
                 }
                 LogManager.log("[AVATAR] upload=$up")
@@ -557,21 +562,28 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun restoreLastDirectory() {
+        refreshTargetModsDir()
+    }
+
+    private fun refreshTargetModsDir() {
+        targetModsDir = null
+        binding.pageHome.btnStartDownload.isEnabled = false
         val lastPath = prefs.getString("launcher_root", null)
-        LogManager.log("restoreLastDirectory: lastPath=$lastPath")
-        if (lastPath != null) {
-            val dir = File(lastPath)
-            if (dir.exists() && dir.isDirectory) {
-                val found = findMinecraftModsDir(dir)
-                if (found != null) {
-                    targetModsDir = found
-                    binding.pageHome.btnStartDownload.isEnabled = true
-                    LogManager.log("成功恢复 mods 目录: ${found.absolutePath}")
-                    return
-                } else { LogManager.log("未能在 $lastPath 下找到 mods 目录") }
-            } else { LogManager.log("上次保存的路径无效: $lastPath") }
+        LogManager.log("refreshTargetModsDir: lastPath=$lastPath, version=${prefs.getString("version_folder", Constants.TARGET_VERSION_DIR)}")
+        if (lastPath == null) return
+        val dir = File(lastPath)
+        if (!dir.exists() || !dir.isDirectory) {
+            LogManager.log("上次保存的路径无效: $lastPath")
+            return
         }
-        LogManager.log("没有可恢复的目录，targetModsDir 保持为 ${targetModsDir?.absolutePath ?: "null"}")
+        val found = findMinecraftModsDir(dir)
+        if (found != null) {
+            targetModsDir = found
+            binding.pageHome.btnStartDownload.isEnabled = true
+            LogManager.log("成功恢复 mods 目录: ${found.absolutePath}")
+        } else {
+            LogManager.log("未能在 $lastPath 下找到当前版本 mods 目录")
+        }
     }
 
     // ===== \u6bcf\u65e5\u6b4c\u66f2 =====
@@ -813,7 +825,7 @@ class MainActivity : AppCompatActivity() {
             var bmp: android.graphics.Bitmap? = null
             if (meta.cover != null && meta.cover.isNotEmpty()) {
                 bmp = try {
-                    android.graphics.BitmapFactory.decodeByteArray(meta.cover, 0, meta.cover.size)
+                    SafeImageDecoder.bitmap(meta.cover)
                 } catch (e: Exception) {
                     null
                 }
@@ -1143,10 +1155,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun startUpdateProcess() {
         if (isProcessing) return
-        if (targetModsDir == null) {
-            val saved = prefs.getString("launcher_root", null)
-            targetModsDir = saved?.let { findMinecraftModsDir(File(it)) }
-        }
+        // 版本设置可能在本 Activity 暂停期间被修改，不能使用旧的 targetModsDir。
+        refreshTargetModsDir()
         val modsDir = targetModsDir ?: run { showError(Constants.ERROR01); return }
         isProcessing = true
         binding.pageHome.btnStartDownload.isEnabled = false

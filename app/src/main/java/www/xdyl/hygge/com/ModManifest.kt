@@ -6,17 +6,22 @@ object ModManifest {
 
     fun parse(csv: String): List<Entry> {
         val lines = csv.removePrefix("\uFEFF").lineSequence().filter { it.isNotBlank() }.toList()
-        require(lines.size >= 2) { "Empty mod manifest" }
-        val rows = lines.drop(1).mapIndexed { index, line ->
+        require(lines.isNotEmpty()) { "Empty mod manifest" }
+        val hasHeader = fields(lines.first()).firstOrNull()?.trim()?.equals("name", ignoreCase = true) == true
+        val firstDataLine = if (hasHeader) 2 else 1
+        val dataLines = if (hasHeader) lines.drop(1) else lines
+        require(dataLines.isNotEmpty()) { "Empty mod manifest" }
+        val rows = dataLines.mapIndexed { index, line ->
+            val rowNumber = index + firstDataLine
             val p = fields(line)
-            require(p.size >= 5) { "CSV row ${index + 2}: missing columns" }
+            require(p.size >= 5) { "CSV row $rowNumber: missing columns" }
             val name = FileSafety.checkedName(p[0].trim().removePrefix("./"))
             val size = p[2].trim().toLongOrNull()
-            require(size != null && size > 0) { "CSV row ${index + 2}: invalid size" }
+            require(size != null && size > 0) { "CSV row $rowNumber: invalid size" }
             val md5 = p[3].trim()
             val sha = p[4].trim()
             require(md5.matches(Regex("[0-9a-fA-F]{32}")) && sha.matches(Regex("[0-9a-fA-F]{64}"))) {
-                "CSV row ${index + 2}: invalid hashes"
+                "CSV row $rowNumber: invalid hashes"
             }
             Entry(name, size, md5, sha)
         }

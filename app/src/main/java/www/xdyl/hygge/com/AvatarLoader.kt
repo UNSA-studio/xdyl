@@ -1,7 +1,6 @@
 package www.xdyl.hygge.com
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.os.Handler
 import android.os.Looper
 import android.util.LruCache
@@ -85,8 +84,10 @@ object AvatarLoader {
             // ① 磁盘命中：直接解码，不发请求
             try {
                 val disk = diskFile(ctx, url)
-                if (disk.isFile) {
-                    val cachedFile = BitmapFactory.decodeFile(disk.absolutePath)
+                if (disk.isFile && disk.length() in 1..MediaLimits.MAX_AVATAR_BYTES.toLong()) {
+                    val cachedFile = disk.inputStream().use {
+                        SafeImageDecoder.bitmap(MediaLimits.readBounded(it, MediaLimits.MAX_AVATAR_BYTES), 512)
+                    }
                     if (cachedFile != null) {
                         synchronized(cacheLock) { if (generation == cacheGeneration.get()) cache.put(url, cachedFile) }
                         main.post {
@@ -109,12 +110,19 @@ object AvatarLoader {
                         main.post { if (iv.tag == url) onDone?.invoke(false) }
                         return@execute
                     }
-                    val bytes = resp.body?.bytes()
-                    if (bytes == null || bytes.isEmpty()) {
+                    val body = resp.body
+                    if (body == null || body.contentLength() > MediaLimits.MAX_AVATAR_BYTES) {
                         main.post { if (iv.tag == url) onDone?.invoke(false) }
                         return@execute
                     }
-                    val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                    val bytes = body.byteStream().use {
+                        MediaLimits.readBounded(it, MediaLimits.MAX_AVATAR_BYTES)
+                    }
+                    if (bytes.isEmpty()) {
+                        main.post { if (iv.tag == url) onDone?.invoke(false) }
+                        return@execute
+                    }
+                    val bmp = SafeImageDecoder.bitmap(bytes, 512)
                     if (bmp == null) {
                         LogManager.w("[AVATAR] 解码失败 $url")
                         main.post { if (iv.tag == url) onDone?.invoke(false) }
