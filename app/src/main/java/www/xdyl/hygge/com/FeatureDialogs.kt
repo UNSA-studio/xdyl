@@ -9,7 +9,7 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.button.MaterialButton
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import www.xdyl.hygge.com.appearance.UiDialogBuilder as MaterialAlertDialogBuilder
 import com.google.android.material.loadingindicator.LoadingIndicator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -1086,7 +1086,7 @@ object FeatureDialogs {
             }
             wrap.addView(cbPublic)
 
-            com.google.android.material.dialog.MaterialAlertDialogBuilder(activity, R.style.DialogAnimation)
+            www.xdyl.hygge.com.appearance.UiDialogBuilder(activity, R.style.DialogAnimation)
                 .setTitle("上传 YSM 皮肤")
                 .setView(wrap)
                 .setPositiveButton("选择文件") { _, _ ->

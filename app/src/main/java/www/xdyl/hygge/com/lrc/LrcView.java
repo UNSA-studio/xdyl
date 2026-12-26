@@ -472,12 +472,13 @@ public class LrcView extends View {
     @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
+        mSecondPaint.setColor(www.xdyl.hygge.com.appearance.UiAppearance.color(this, "lyrics.secondary", mNormalTextColor));
 
         int centerY = getHeight() / 2;
 
         // 无歌词文件
         if (!hasLrc()) {
-            mLrcPaint.setColor(mCurrentTextColor);
+            mLrcPaint.setColor(www.xdyl.hygge.com.appearance.UiAppearance.color(this, "lyrics.current", mCurrentTextColor));
             @SuppressLint("DrawAllocation")
             StaticLayout staticLayout = new StaticLayout(mDefaultLabel, mLrcPaint,
                     (int) getLrcWidth(), Layout.Alignment.ALIGN_CENTER, 1f, 0f, false);
@@ -493,10 +494,10 @@ public class LrcView extends View {
         if (isShowTimeline) {
             mPlayDrawable.draw(canvas);
 
-            mTimePaint.setColor(mTimelineColor);
+            mTimePaint.setColor(www.xdyl.hygge.com.appearance.UiAppearance.color(this, "lyrics.timeline", mTimelineColor));
             canvas.drawLine(mTimeTextWidth, centerY, getWidth() - mTimeTextWidth, centerY, mTimePaint);
 
-            mTimePaint.setColor(mTimeTextColor);
+            mTimePaint.setColor(www.xdyl.hygge.com.appearance.UiAppearance.color(this, "lyrics.time", mTimeTextColor));
             String timeText = LrcUtils.formatTime(mLrcEntryList.get(centerLine).getTime());
             float timeX = getWidth() - mTimeTextWidth / 2;
             float timeY = centerY - (mTimeFontMetrics.descent + mTimeFontMetrics.ascent) / 2;
@@ -524,16 +525,16 @@ public class LrcView extends View {
             if (i == mCurrentLine) {
                 mLrcPaint.setTextSize(mCurrentTextSize);
                 // 当前行整行高亮（KTV 逐字填充移除后，高亮改由整行颜色表达）
-                mLrcPaint.setColor(mCurrentTextColor);
+                mLrcPaint.setColor(www.xdyl.hygge.com.appearance.UiAppearance.color(this, "lyrics.current", mCurrentTextColor));
                 // 单行模式：超宽行从左侧开始，按本行时长缓慢滚到右侧
                 float scrollX = isShowTimeline ? 0f : getHorizontalScroll(entry, i);
                 drawText(canvas, entry, y, scrollX);
                 continue;
             } else if (isShowTimeline && i == centerLine) {
-                mLrcPaint.setColor(mTimelineTextColor);
+                mLrcPaint.setColor(www.xdyl.hygge.com.appearance.UiAppearance.color(this, "lyrics.timelineText", mTimelineTextColor));
             } else {
                 mLrcPaint.setTextSize(mNormalTextSize);
-                mLrcPaint.setColor(mNormalTextColor);
+                mLrcPaint.setColor(www.xdyl.hygge.com.appearance.UiAppearance.color(this, "lyrics.normal", mNormalTextColor));
             }
             drawText(canvas, entry, y);
         }

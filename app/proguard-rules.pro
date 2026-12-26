@@ -50,3 +50,7 @@
 -keepclassmembers class kotlinx.coroutines.** { volatile <fields>; }
 -dontwarn kotlinx.coroutines.**
 
+
+# Public in-process appearance module contract and stable screen selectors.
+-keep class www.xdyl.hygge.com.appearance.** { public *; }
+-keepnames class www.xdyl.hygge.com.**Activity

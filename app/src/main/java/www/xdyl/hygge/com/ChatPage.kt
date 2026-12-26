@@ -390,7 +390,7 @@ object ChatPage {
         wrap.addView(etName, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(activity, 8) })
-        com.google.android.material.dialog.MaterialAlertDialogBuilder(activity, R.style.DialogAnimation)
+        www.xdyl.hygge.com.appearance.UiDialogBuilder(activity, R.style.DialogAnimation)
             .setTitle("新建私聊")
             .setView(wrap)
             .setPositiveButton("开始") { _, _ ->
@@ -554,6 +554,7 @@ object ChatPage {
         root.addView(inputBar)
 
         val dialog = android.app.Dialog(activity).apply {
+            www.xdyl.hygge.com.appearance.UiAppearance.attach(this)
             setContentView(root)
             window?.setBackgroundDrawableResource(android.R.color.transparent)
             window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)

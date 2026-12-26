@@ -1,7 +1,7 @@
 package www.xdyl.hygge.com
 
 import androidx.appcompat.app.AppCompatActivity
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import www.xdyl.hygge.com.appearance.UiDialogBuilder as MaterialAlertDialogBuilder
 
 /**
  * 【通用提示框模块】

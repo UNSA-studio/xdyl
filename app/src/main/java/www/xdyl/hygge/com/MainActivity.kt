@@ -28,7 +28,7 @@ import androidx.transition.TransitionSet
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import www.xdyl.hygge.com.appearance.UiDialogBuilder as MaterialAlertDialogBuilder
 import kotlinx.coroutines.*
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -1777,7 +1777,7 @@ class MainActivity : AppCompatActivity() {
                     sb.append("• ").append(k).append("：").append(v).append("\n\n")
                 }
                 if (sb.isEmpty()) sb.append("（暂无数据）")
-                com.google.android.material.dialog.MaterialAlertDialogBuilder(this@MainActivity, R.style.DialogAnimation)
+                www.xdyl.hygge.com.appearance.UiDialogBuilder(this@MainActivity, R.style.DialogAnimation)
                     .setTitle("账户详细信息")
                     .setMessage(sb.toString())
                     .setPositiveButton("关闭", null)

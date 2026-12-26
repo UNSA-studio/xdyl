@@ -11,7 +11,7 @@ import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import www.xdyl.hygge.com.appearance.UiDialogBuilder as MaterialAlertDialogBuilder
 import kotlinx.coroutines.*
 import www.xdyl.hygge.com.databinding.ActivitySettingsBinding
 import java.io.BufferedReader

@@ -42,7 +42,12 @@ class RingProgressView @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val pad = strokePx / 2f + 1f
+        val stroke = www.xdyl.hygge.com.appearance.UiAppearance.dimension(this, "ring.stroke", strokePx)
+        bgPaint.strokeWidth = stroke
+        fgPaint.strokeWidth = stroke
+        bgPaint.color = www.xdyl.hygge.com.appearance.UiAppearance.color(this, "ring.track", 0x33FFFFFF.toInt())
+        fgPaint.color = www.xdyl.hygge.com.appearance.UiAppearance.color(this, "ring.progress", 0xFFA0C4FF.toInt())
+        val pad = stroke / 2f + 1f
         rect.set(pad, pad, width - pad, height - pad)
         canvas.drawArc(rect, -90f, 360f, false, bgPaint)
         if (progress > 0f) {

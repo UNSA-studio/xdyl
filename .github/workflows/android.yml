@@ -61,7 +61,7 @@ jobs:
       env:
         GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx4g -Dorg.gradle.parallel=true -Dorg.gradle.caching=true"
       run: |
-        ./gradlew :app:testDebugUnitTest assembleDebug --no-daemon --parallel --build-cache --stacktrace 2>&1 | tee build.log
+        ./gradlew :app:testDebugUnitTest assembleDebug :app:assembleDebugAndroidTest --no-daemon --parallel --build-cache --stacktrace 2>&1 | tee build.log
         exit ${PIPESTATUS[0]}
     - name: Print compile errors (on failure)
       if: failure()
@@ -90,3 +90,9 @@ jobs:
       with:
         name: app-debug
         path: app/build/outputs/apk/debug/app-debug.apk
+
+    - name: Upload appearance device tests
+      uses: actions/upload-artifact@v5
+      with:
+        name: appearance-device-tests
+        path: app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk

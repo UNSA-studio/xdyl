@@ -23,6 +23,7 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         ctx = this
+        www.xdyl.hygge.com.appearance.UiAppearance.install(this)
         // 全局加载指示器：所有网络请求自动亮起右上角形变 LoadingIndicator
         LoadingOverlay.install(this)
         OfflineOverlay.install(this)

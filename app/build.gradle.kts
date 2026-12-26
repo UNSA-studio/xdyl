@@ -18,6 +18,7 @@ android {
 
     defaultConfig {
         applicationId = "www.xdyl.hygge.com"
+        testInstrumentationRunner = "www.xdyl.hygge.com.appearance.AppearanceInstrumentation"
         minSdk = 28
         // 保持 28 以豁免 Android10+ W^X 限制：targetSdk>=29 的应用私有目录 noexec，
         // 无法执行下载解压的 Python ELF（Termux 同款做法）
