@@ -22,6 +22,7 @@ class AppearanceInstrumentation : Instrumentation() {
     }
     override fun onStart() {
         var activity: AppearanceProbeActivity? = null
+        var failure: Throwable? = null
         try {
             val a = startActivitySync(Intent(targetContext, AppearanceProbeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as AppearanceProbeActivity
             activity = a
@@ -78,11 +79,16 @@ class AppearanceInstrumentation : Instrumentation() {
             mutate { a.label.visibility = View.GONE; UiAppearance.submit(UiRequest("probe.hidden", rules = listOf(UiRule(UiTarget(key = "probe.title"), UiStyle(alpha = 0.9f))))) }
             verify("不改变业务可见状态") { a.label.visibility == View.GONE }
             mutate { UiAppearance.reset() }
-            finish(Activity.RESULT_OK, Bundle().apply { putString("stream", "PASS: $passed appearance device checks\n"); putInt("passed", passed) })
         } catch (error: Throwable) {
-            finish(Activity.RESULT_CANCELED, Bundle().apply { putString("stream", "FAIL after $passed: ${error.javaClass.simpleName}: ${error.message}\n") })
+            failure = error
         } finally {
             runOnMainSync { UiAppearance.reset(); activity?.finish() }
         }
+        val error = failure
+        val result = Bundle().apply {
+            putInt("passed", passed)
+            putString("stream", if (error == null) "PASS: $passed appearance device checks" else "FAIL after $passed: ${error.javaClass.simpleName}: ${error.message}")
+        }
+        finish(if (error == null) Activity.RESULT_OK else Activity.RESULT_CANCELED, result)
     }
 }

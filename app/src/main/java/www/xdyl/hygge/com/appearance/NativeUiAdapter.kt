@@ -34,7 +34,7 @@ internal object NativeUiAdapter {
         }.also { if (colorLists.size > 256) colorLists.clear() }
     }
 
-    private fun recolor(drawable: Drawable): Boolean {
+    private fun recolor(drawable: Drawable?): Boolean {
         var changed = false
         when (drawable) {
             is ColorDrawable -> { val c = mapColor(drawable.color); if (c != drawable.color) { drawable.color = c; changed = true } }
