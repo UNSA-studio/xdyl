@@ -283,9 +283,14 @@ class MainActivity : AppCompatActivity() {
         }
         binding.pageHome.btnStartDownload.setOnClickListener {
             it.startAnimation(AnimationUtils.loadAnimation(this, android.R.anim.fade_in))
+            if (isProcessing) return@setOnClickListener
+            val target = refreshTargetModsDir() ?: run {
+                showError(Constants.ERROR01)
+                return@setOnClickListener
+            }
             if (prefs.getBoolean("neoforge_check_enabled", true)) {
-                verifyNeoforgeVersion { verified ->
-                    if (verified) startUpdateProcess()
+                verifyNeoforgeVersion(target) { verified ->
+                    if (verified) startUpdateProcess(target)
                     else {
                         MaterialAlertDialogBuilder(this, R.style.DialogAnimation)
                             .setTitle("NeoForge 版本过低")
@@ -294,7 +299,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             } else {
-                startUpdateProcess()
+                startUpdateProcess(target)
             }
         }
         binding.pageHome.btnSettings.setOnClickListener {
@@ -439,9 +444,7 @@ class MainActivity : AppCompatActivity() {
             object : android.widget.SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
                     if (fromUser && AudioPlayer.durationMs > 0) {
-                        val target = (progress.toLong() * AudioPlayer.durationMs.toLong() / 1000L)
-                            .coerceIn(0L, AudioPlayer.durationMs.toLong()).toInt()
-                        AudioPlayer.seekTo(target)
+                        AudioPlayer.seekTo(PlaybackProgress.position(progress, AudioPlayer.durationMs))
                     }
                 }
                 override fun onStartTrackingTouch(sb: android.widget.SeekBar?) {}
@@ -565,27 +568,16 @@ class MainActivity : AppCompatActivity() {
         refreshTargetModsDir()
     }
 
-    private fun refreshTargetModsDir() {
-        targetModsDir = null
-        binding.pageHome.btnStartDownload.isEnabled = false
-        val lastPath = prefs.getString("launcher_root", null)
-        LogManager.log("refreshTargetModsDir: lastPath=$lastPath, version=${prefs.getString("version_folder", Constants.TARGET_VERSION_DIR)}")
-        if (lastPath == null) return
-        val dir = File(lastPath)
-        if (!dir.exists() || !dir.isDirectory) {
-            LogManager.log("上次保存的路径无效: $lastPath")
-            return
-        }
-        val found = findMinecraftModsDir(dir)
-        if (found != null) {
-            targetModsDir = found
-            binding.pageHome.btnStartDownload.isEnabled = true
-            LogManager.log("成功恢复 mods 目录: ${found.absolutePath}")
-        } else {
-            LogManager.log("未能在 $lastPath 下找到当前版本 mods 目录")
-        }
+    private fun refreshTargetModsDir(): UpdateTarget? {
+        val settings = prefs.all
+        val root = settings["launcher_root"] as? String
+        val version = settings["version_folder"] as? String ?: Constants.TARGET_VERSION_DIR
+        val target = root?.let { UpdateTarget.resolve(File(it), version) }
+        targetModsDir = target?.modsDir
+        binding.pageHome.btnStartDownload.isEnabled = target != null && !isProcessing
+        LogManager.log("更新目标: ${target?.versionDir?.absolutePath ?: "未找到当前版本目录"}")
+        return target
     }
-
     // ===== \u6bcf\u65e5\u6b4c\u66f2 =====
     private var songLyric: List<Pair<Int, String>> = emptyList()
     private var autoPlayedSong: String = ""
@@ -1047,36 +1039,30 @@ class MainActivity : AppCompatActivity() {
 
     private fun handleSelectedFolder(folder: File) {
         val modsDir = findMinecraftModsDir(folder)
-        if (modsDir != null) { targetModsDir = modsDir; binding.pageHome.btnStartDownload.isEnabled = true; Toast.makeText(this, "游戏目录已选择", Toast.LENGTH_SHORT).show() }
+        targetModsDir = modsDir
+        binding.pageHome.btnStartDownload.isEnabled = modsDir != null && !isProcessing
+        if (modsDir != null) Toast.makeText(this, "游戏目录已选择", Toast.LENGTH_SHORT).show()
         else showError(Constants.ERROR01)
         fileBrowserDialog?.dismiss()
     }
 
     private fun findMinecraftModsDir(launcherRoot: File): File? {
-        val mc = File(launcherRoot, ".minecraft"); val mcAlt = File(launcherRoot, "minecraft")
-        val minecraftDir = when { mc.exists() -> mc; mcAlt.exists() -> mcAlt; else -> return null }
-        val versionsDir = File(minecraftDir, "versions"); if (!versionsDir.exists()) return null
-        val targetVersion = prefs.getString("version_folder", Constants.TARGET_VERSION_DIR) ?: Constants.TARGET_VERSION_DIR
-        val targetDir = File(versionsDir, targetVersion); if (!targetDir.exists()) return null
-        val modsDir = File(targetDir, "mods"); if (!modsDir.exists()) modsDir.mkdirs(); return modsDir
+        val version = prefs.getString("version_folder", Constants.TARGET_VERSION_DIR) ?: Constants.TARGET_VERSION_DIR
+        return UpdateTarget.resolve(launcherRoot, version)?.modsDir
     }
-
     private fun showError(errorCode: String) {
         LogManager.log("错误: $errorCode")
         MaterialAlertDialogBuilder(this, R.style.DialogAnimation).setTitle("意外错误!").setMessage("错误码: $errorCode\n请查看是否是您的问题,如不是,请联系开发者").setPositiveButton("确定", null).show()
     }
 
     // ========== NeoForge 检查 ==========
-    private fun verifyNeoforgeVersion(callback: (Boolean) -> Unit) {
+    private fun verifyNeoforgeVersion(target: UpdateTarget, callback: (Boolean) -> Unit) {
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 try {
-                    val targetVersion = prefs.getString("version_folder", Constants.TARGET_VERSION_DIR) ?: Constants.TARGET_VERSION_DIR
-                    val launcherRoot = prefs.getString("launcher_root", Environment.getExternalStorageDirectory().absolutePath) ?: Environment.getExternalStorageDirectory().absolutePath
-                    val mc = findMinecraftDir(File(launcherRoot)) ?: return@withContext false
-                    val versionDir = File(File(mc, "versions"), targetVersion)
-                    if (!versionDir.exists()) return@withContext false
-                    val jsonFile = File(versionDir, "$targetVersion.json"); if (!jsonFile.exists()) return@withContext false
+                    if (!target.versionDir.isDirectory) return@withContext false
+                    val jsonFile = target.versionJson
+                    if (!jsonFile.isFile) return@withContext false
                     val jsonContent = jsonFile.readText()
                     val match = Regex("\"--fml\\.neoForgeVersion\",\\s*\"(\\d+\\.\\d+\\.\\d+)\"").find(jsonContent) ?: return@withContext false
                     compareVersion(match.groupValues[1], "21.1.235") >= 0
@@ -1153,11 +1139,11 @@ class MainActivity : AppCompatActivity() {
         throw lastEx ?: java.io.IOException("Download failed")
     }
 
-    private fun startUpdateProcess() {
+    private fun startUpdateProcess(target: UpdateTarget) {
         if (isProcessing) return
-        // 版本设置可能在本 Activity 暂停期间被修改，不能使用旧的 targetModsDir。
-        refreshTargetModsDir()
-        val modsDir = targetModsDir ?: run { showError(Constants.ERROR01); return }
+        // The exact target checked above stays fixed for this complete transaction.
+        val modsDir = target.modsDir
+        if (!modsDir.isDirectory) { showError(Constants.ERROR01); return }
         isProcessing = true
         binding.pageHome.btnStartDownload.isEnabled = false
         binding.pageHome.progressBar.visibility = View.VISIBLE
@@ -1216,7 +1202,7 @@ class MainActivity : AppCompatActivity() {
                     appendLog(if (toDownload.isEmpty() && removals.isEmpty()) "All mods are up-to-date!"
                         else "Update completed: ${toDownload.size} installed, ${removals.size} obsolete files removed")
                     binding.pageHome.tvStatus.text = "更新完成"
-                    offerResourcePack()
+                    offerResourcePack(target)
                 } finally { modUpdateMutex.unlock() }
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
@@ -1225,25 +1211,22 @@ class MainActivity : AppCompatActivity() {
                 showError(Constants.ERROR05)
             } finally {
                 isProcessing = false
-                binding.pageHome.btnStartDownload.isEnabled = true
+                refreshTargetModsDir()
                 binding.pageHome.progressBar.visibility = View.GONE
             }
         }
     }
 
-    private fun resourcePackFile(): File? = targetModsDir?.parentFile?.let { File(it, "resourcepacks/generated.zip") }
-
-    private fun offerResourcePack() {
-        val dest = resourcePackFile() ?: return
+    private fun offerResourcePack(target: UpdateTarget) {
+        val dest = target.resourcePack
         if (!dest.isFile) MaterialAlertDialogBuilder(this, R.style.DialogAnimation)
             .setTitle("安装服务器材质包")
-            .setMessage("是否安装内置的服务器材质包？将写入当前游戏版本的 resourcepacks 目录。")
-            .setPositiveButton("安装") { _, _ -> scope.launch { installResourcePack() } }
+            .setMessage("是否安装内置的服务器材质包？将写入 ${target.versionDir.name} 的 resourcepacks 目录。")
+            .setPositiveButton("安装") { _, _ -> scope.launch { installResourcePack(dest) } }
             .setNegativeButton("取消", null).show()
     }
 
-    private suspend fun installResourcePack() {
-        val dest = resourcePackFile() ?: return
+    private suspend fun installResourcePack(dest: File) {
         try {
             withContext(Dispatchers.IO) {
                 dest.parentFile?.mkdirs()

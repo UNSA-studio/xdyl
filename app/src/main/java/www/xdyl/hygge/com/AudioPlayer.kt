@@ -201,9 +201,7 @@ object AudioPlayer {
         seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
                 if (fromUser && durationMs > 0) {
-                    val target = (progress.toLong() * durationMs.toLong() / 1000L)
-                        .coerceIn(0L, durationMs.toLong()).toInt()
-                    seekTo(target)
+                    seekTo(PlaybackProgress.position(progress, durationMs))
                 }
             }
 
@@ -211,7 +209,7 @@ object AudioPlayer {
             override fun onStopTrackingTouch(sb: SeekBar?) {}
         })
         onProgress = { cur, total ->
-            if (total > 0) seekBar.progress = cur * 1000 / total
+            seekBar.progress = PlaybackProgress.fraction(cur, total)
         }
     }
 

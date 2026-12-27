@@ -726,6 +726,7 @@ object ChatPage {
                     return
                 }
                 polling = true
+                val nextPoll = this
                 Thread {
                     var got = false
                     var success = false
@@ -752,7 +753,7 @@ object ChatPage {
                             ChatStore.clearUnread(activity, peerKey, owner)
                             render()
                         }
-                        pollHandler.postDelayed(poller, next)
+                        pollHandler.postDelayed(nextPoll, next)
                     }
                 }.start()
             }

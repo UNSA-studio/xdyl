@@ -39,7 +39,14 @@ internal object MediaLimits {
         while (true) {
             val count = input.read(buffer)
             if (count < 0) break
-            if (count == 0) continue
+            if (count == 0) {
+                val byte = input.read()
+                if (byte < 0) break
+                if (total == limit.toLong()) throw IOException("文件过大（上限 ${limit / 1024 / 1024} MiB）")
+                output.write(byte)
+                total++
+                continue
+            }
             if (count > limit - total) throw IOException("文件过大（上限 ${limit / 1024 / 1024} MiB）")
             output.write(buffer, 0, count)
             total += count
