@@ -39,6 +39,7 @@ import java.io.FileOutputStream
 import java.io.PrintWriter
 import java.io.StringWriter
 import java.net.URLEncoder
+import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.*
 import java.util.concurrent.Semaphore
@@ -47,9 +48,7 @@ import java.util.regex.Pattern
 
 class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
-    private var targetRefreshJob: Job? = null
-    private var browserLoadJob: Job? = null
-    private var selectingFolder = false
+    private var targetModsDir: File? = null
     private var isProcessing = false
     private val job = SupervisorJob()
     private val scope = CoroutineScope(Dispatchers.Main + job)
@@ -284,7 +283,24 @@ class MainActivity : AppCompatActivity() {
         }
         binding.pageHome.btnStartDownload.setOnClickListener {
             it.startAnimation(AnimationUtils.loadAnimation(this, android.R.anim.fade_in))
-            startUpdateProcess()
+            if (isProcessing) return@setOnClickListener
+            val target = refreshTargetModsDir() ?: run {
+                showError(Constants.ERROR01)
+                return@setOnClickListener
+            }
+            if (prefs.getBoolean("neoforge_check_enabled", true)) {
+                verifyNeoforgeVersion(target) { verified ->
+                    if (verified) startUpdateProcess(target)
+                    else {
+                        MaterialAlertDialogBuilder(this, R.style.DialogAnimation)
+                            .setTitle("NeoForge 版本过低")
+                            .setMessage("需要更新 NeoForge 驱动至 21.1.235 或更高版本。")
+                            .setPositiveButton("确定", null).show()
+                    }
+                }
+            } else {
+                startUpdateProcess(target)
+            }
         }
         binding.pageHome.btnSettings.setOnClickListener {
             it.animate().rotationBy(180f).setDuration(300).start()
@@ -552,26 +568,15 @@ class MainActivity : AppCompatActivity() {
         refreshTargetModsDir()
     }
 
-    private fun refreshTargetModsDir() {
-        if (isProcessing || selectingFolder) return
-        targetRefreshJob?.cancel()
+    private fun refreshTargetModsDir(): UpdateTarget? {
         val settings = prefs.all
         val root = settings["launcher_root"] as? String
         val version = settings["version_folder"] as? String ?: Constants.TARGET_VERSION_DIR
-        binding.pageHome.btnStartDownload.isEnabled = false
-        if (root == null) { binding.pageHome.tvStatus.text = "请先选择游戏目录"; return }
-        targetRefreshJob = scope.launch {
-            try {
-                val destination = GameDestination.open(File(root), version)
-                withContext(Dispatchers.IO) { destination.verifyAccess() }
-                binding.pageHome.btnStartDownload.isEnabled = !isProcessing
-                binding.pageHome.tvStatus.text = "$version · ${if (destination.usesShizuku) "Shizuku 目录检查通过" else "目录检查通过"}"
-            } catch (e: CancellationException) { throw e }
-            catch (e: Exception) {
-                binding.pageHome.tvStatus.text = "目录不可访问：${e.message}"
-                LogManager.log("游戏目录检查失败（不执行清理）: ${e.message}")
-            }
-        }
+        val target = root?.let { UpdateTarget.resolve(File(it), version) }
+        targetModsDir = target?.modsDir
+        binding.pageHome.btnStartDownload.isEnabled = target != null && !isProcessing
+        LogManager.log("更新目标: ${target?.versionDir?.absolutePath ?: "未找到当前版本目录"}")
+        return target
     }
     // ===== \u6bcf\u65e5\u6b4c\u66f2 =====
     private var songLyric: List<Pair<Int, String>> = emptyList()
@@ -981,121 +986,69 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showFileBrowser() {
-        if (isProcessing || fileBrowserDialog?.isShowing == true) return
-        currentBrowseDir = File(prefs.getString("launcher_root", GameDestination.storage.path) ?: GameDestination.storage.path)
+        currentBrowseDir = File(prefs.getString("launcher_root", Environment.getExternalStorageDirectory().absolutePath) ?: Environment.getExternalStorageDirectory().absolutePath)
         val view = layoutInflater.inflate(R.layout.dialog_file_browser, null)
-        tvPath = view.findViewById(R.id.tvPath)
-        tvRestrictWarning = view.findViewById(R.id.tvRestrictWarning)
-        recyclerView = view.findViewById(R.id.recyclerView)
-        recyclerView?.layoutManager = LinearLayoutManager(this)
-        recyclerView?.itemAnimator = androidx.recyclerview.widget.DefaultItemAnimator()
-        view.findViewById<View>(R.id.btnGameStorage).apply {
-            visibility = if (Build.VERSION.SDK_INT >= 30) View.VISIBLE else View.GONE
-            setOnClickListener {
-                if (ShizukuAccess.state() == ShizukuAccess.State.READY) navigateToDirectory(GameDestination.data)
-                else MaterialAlertDialogBuilder(this@MainActivity, R.style.DialogAnimation)
-                    .setTitle("需要 Shizuku")
-                    .setMessage("请先启动 Shizuku，再在设置中开启「Shizuku 目录访问」。授权后仍会检查目录实际读写权限。")
-                    .setPositiveButton("前往设置") { _, _ -> startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }
-                    .setNegativeButton("取消", null).show()
-            }
-        }
+        tvPath = view.findViewById(R.id.tvPath); tvRestrictWarning = view.findViewById(R.id.tvRestrictWarning); recyclerView = view.findViewById(R.id.recyclerView)
+        recyclerView!!.layoutManager = LinearLayoutManager(this); recyclerView!!.itemAnimator = androidx.recyclerview.widget.DefaultItemAnimator()
         val dialog = MaterialAlertDialogBuilder(this, R.style.DialogAnimation).setView(view)
-            .setPositiveButton("选择此文件夹", null).setNegativeButton("返回上级", null).create()
-        fileBrowserDialog = dialog
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener { navigateUp() }
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { handleSelectedFolder(currentBrowseDir) }
-            loadDirectory(currentBrowseDir)
-        }
-        dialog.setOnDismissListener {
-            browserLoadJob?.cancel()
-            recyclerView?.animate()?.setListener(null)?.cancel()
-            if (fileBrowserDialog === dialog) {
-                fileBrowserDialog = null; recyclerView = null; tvPath = null; tvRestrictWarning = null
-            }
-        }
-        dialog.show()
+            .setPositiveButton("选择此文件夹") { _, _ -> prefs.edit().putString("launcher_root", currentBrowseDir.absolutePath).apply(); handleSelectedFolder(currentBrowseDir) }
+            .setNegativeButton("返回上级", null).create()
+        dialog.setOnShowListener { dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener { navigateUp() }; loadDirectory(currentBrowseDir) }
+        fileBrowserDialog = dialog; dialog.show()
     }
+
     private fun loadDirectory(dir: File) {
-        val dialog = fileBrowserDialog ?: return
-        browserLoadJob?.cancel()
-        currentBrowseDir = dir
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
-        recyclerView?.adapter = null
-        tvPath?.text = dir.path
-        tvRestrictWarning?.visibility = View.VISIBLE
-        tvRestrictWarning?.text = "正在检查目录…"
-        updateUpButtonState()
-        browserLoadJob = scope.launch {
-            try {
-                val files = GameDestination.directories(dir)
-                if (fileBrowserDialog !== dialog || !dialog.isShowing) return@launch
-                fileAdapter = FileAdapter(files) { navigateToDirectory(it) }
-                recyclerView?.adapter = fileAdapter
-                val restricted = GameDestination.restricted(dir)
-                tvRestrictWarning?.visibility = if (restricted || files.isEmpty()) View.VISIBLE else View.GONE
-                tvRestrictWarning?.text = if (restricted) "已通过 Shizuku 列出目录；选择时还会验证游戏目录的实际读写权限" else "此目录没有子文件夹"
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = !selectingFolder
-            } catch (e: CancellationException) { throw e }
-            catch (e: Exception) {
-                if (fileBrowserDialog === dialog) {
-                    tvRestrictWarning?.visibility = View.VISIBLE
-                    tvRestrictWarning?.text = "无法读取目录：${e.message}。未将此目录视为空目录。"
-                }
+        // Android 11+ 限制访问检测
+        val isRestricted = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+                (dir.absolutePath.contains("/Android/data") || dir.absolutePath.contains("/Android/obb"))
+        tvRestrictWarning?.visibility = if (isRestricted) View.VISIBLE else View.GONE
+        scope.launch(Dispatchers.IO) {
+            val files = dir.listFiles()?.toList()?.sortedWith(compareBy<File> { it.isDirectory }.thenBy { it.name }) ?: emptyList()
+            withContext(Dispatchers.Main) {
+                fileAdapter = FileAdapter(files) { if (it.isDirectory) navigateToDirectory(it) }
+                recyclerView!!.adapter = fileAdapter; tvPath!!.text = dir.absolutePath; updateUpButtonState()
             }
         }
     }
+
     private fun navigateToDirectory(dir: File) {
-        if (selectingFolder) return
-        val list = recyclerView ?: return
-        list.animate().translationX(-list.width.toFloat()).setDuration(250).setListener(object : AnimatorListenerAdapter() {
+        recyclerView!!.animate().translationX(-recyclerView!!.width.toFloat()).setDuration(250).setListener(object : AnimatorListenerAdapter() {
             override fun onAnimationEnd(animation: Animator) {
-                if (recyclerView !== list) return
-                loadDirectory(dir)
-                list.translationX = list.width.toFloat()
-                list.animate().translationX(0f).setDuration(250).setListener(null).start()
+                currentBrowseDir = dir; loadDirectory(dir)
+                recyclerView!!.translationX = recyclerView!!.width.toFloat()
+                recyclerView!!.animate().translationX(0f).setDuration(250).setListener(null).start()
             }
-        }).start()
+        })
     }
     private fun navigateUp() {
-        if (currentBrowseDir == GameDestination.storage) return
-        currentBrowseDir.parentFile?.let { navigateToDirectory(it) }
+        val parent = currentBrowseDir.parentFile ?: return
+        recyclerView!!.animate().translationX(recyclerView!!.width.toFloat()).setDuration(250).setListener(object : AnimatorListenerAdapter() {
+            override fun onAnimationEnd(animation: Animator) {
+                currentBrowseDir = parent; loadDirectory(parent)
+                recyclerView!!.translationX = -recyclerView!!.width.toFloat()
+                recyclerView!!.animate().translationX(0f).setDuration(250).setListener(null).start()
+            }
+        })
     }
+
     private fun updateUpButtonState() {
         val btn = fileBrowserDialog?.getButton(AlertDialog.BUTTON_NEGATIVE) ?: return
-        val isRoot = currentBrowseDir == GameDestination.storage
-        btn.isEnabled = !isRoot && !selectingFolder
-        btn.alpha = if (btn.isEnabled) 1.0f else 0.5f
+        val isRoot = currentBrowseDir.absolutePath == Environment.getExternalStorageDirectory().absolutePath
+        btn.isEnabled = !isRoot; btn.alpha = if (isRoot) 0.5f else 1.0f
     }
+
     private fun handleSelectedFolder(folder: File) {
-        if (selectingFolder || isProcessing) return
-        selectingFolder = true
-        targetRefreshJob?.cancel()
-        fileBrowserDialog?.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = false
-        updateUpButtonState()
-        val version = prefs.getString("version_folder", Constants.TARGET_VERSION_DIR) ?: Constants.TARGET_VERSION_DIR
-        scope.launch {
-            try {
-                val destination = GameDestination.open(folder, version)
-                withContext(Dispatchers.IO) { destination.verifyAccess() }
-                prefs.edit().putString("launcher_root", folder.path).apply()
-                fileBrowserDialog?.dismiss()
-                Toast.makeText(this@MainActivity, "游戏目录读写检查通过，已保存", Toast.LENGTH_SHORT).show()
-            } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { showAccessError("无法选择游戏目录", e) }
-            finally {
-                selectingFolder = false
-                refreshTargetModsDir()
-                if (fileBrowserDialog?.isShowing == true) loadDirectory(currentBrowseDir)
-            }
-        }
+        val modsDir = findMinecraftModsDir(folder)
+        targetModsDir = modsDir
+        binding.pageHome.btnStartDownload.isEnabled = modsDir != null && !isProcessing
+        if (modsDir != null) Toast.makeText(this, "游戏目录已选择", Toast.LENGTH_SHORT).show()
+        else showError(Constants.ERROR01)
+        fileBrowserDialog?.dismiss()
     }
-    private fun showAccessError(title: String, e: Exception) {
-        LogManager.log("$title: ${e.javaClass.simpleName}: ${e.message}")
-        MaterialAlertDialogBuilder(this, R.style.DialogAnimation).setTitle(title)
-            .setMessage("${e.message ?: e.javaClass.simpleName}\n\n目录不可读时不会执行孤儿模组清理；更新中断后将在下次更新时检查恢复记录。")
-            .setPositiveButton("确定", null).show()
+
+    private fun findMinecraftModsDir(launcherRoot: File): File? {
+        val version = prefs.getString("version_folder", Constants.TARGET_VERSION_DIR) ?: Constants.TARGET_VERSION_DIR
+        return UpdateTarget.resolve(launcherRoot, version)?.modsDir
     }
     private fun showError(errorCode: String) {
         LogManager.log("错误: $errorCode")
@@ -1103,6 +1056,31 @@ class MainActivity : AppCompatActivity() {
     }
 
     // ========== NeoForge 检查 ==========
+    private fun verifyNeoforgeVersion(target: UpdateTarget, callback: (Boolean) -> Unit) {
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                try {
+                    if (!target.versionDir.isDirectory) return@withContext false
+                    val jsonFile = target.versionJson
+                    if (!jsonFile.isFile) return@withContext false
+                    val jsonContent = jsonFile.readText()
+                    val match = Regex("\"--fml\\.neoForgeVersion\",\\s*\"(\\d+\\.\\d+\\.\\d+)\"").find(jsonContent) ?: return@withContext false
+                    compareVersion(match.groupValues[1], "21.1.235") >= 0
+                } catch (e: Exception) { LogManager.log("NeoForge 检查异常: ${e.message}"); false }
+            }
+            callback(result)
+        }
+    }
+    private fun findMinecraftDir(start: File): File? {
+        val mc = File(start, ".minecraft"); if (mc.exists()) return mc
+        val mcAlt = File(start, "minecraft"); return if (mcAlt.exists()) mcAlt else null
+    }
+    private fun compareVersion(v1: String, v2: String): Int {
+        val p1 = v1.split(".").map { it.toIntOrNull() ?: 0 }; val p2 = v2.split(".").map { it.toIntOrNull() ?: 0 }
+        for (i in 0 until maxOf(p1.size, p2.size)) { val a = p1.getOrElse(i) { 0 }; val b = p2.getOrElse(i) { 0 }; if (a != b) return a - b }
+        return 0
+    }
+
     // ========== 下载与日志 ==========
     private suspend fun fetchServerFileList(): List<String> = withContext(Dispatchers.IO) {
         try {
@@ -1161,31 +1139,22 @@ class MainActivity : AppCompatActivity() {
         throw lastEx ?: java.io.IOException("Download failed")
     }
 
-    private fun startUpdateProcess() {
-        if (isProcessing || selectingFolder) return
-        targetRefreshJob?.cancel()
-        val settings = prefs.all
-        val root = settings["launcher_root"] as? String ?: return
-        val version = settings["version_folder"] as? String ?: Constants.TARGET_VERSION_DIR
-        val checkLoader = settings["neoforge_check_enabled"] as? Boolean ?: true
-        val clean = settings["clean_orphan_files"] as? Boolean ?: true
-        val keep = (settings["mod_whitelist"] as? Set<*>)?.filterIsInstance<String>()?.toSet().orEmpty()
-        val threadCount = (settings["thread_limit"] as? Int ?: settings["thread_count"] as? Int ?: 256).coerceIn(1, 1024)
+    private fun startUpdateProcess(target: UpdateTarget) {
+        if (isProcessing) return
+        // The exact target checked above stays fixed for this complete transaction.
+        val modsDir = target.modsDir
+        if (!modsDir.isDirectory) { showError(Constants.ERROR01); return }
         isProcessing = true
         binding.pageHome.btnStartDownload.isEnabled = false
-        binding.pageHome.btnSelectDir.isEnabled = false
         binding.pageHome.progressBar.visibility = View.VISIBLE
         binding.pageHome.progressBar.progress = 0
         binding.pageHome.tvLog.text = "Checking mods..."
+        val threadCount = prefs.getInt("thread_limit", prefs.getInt("thread_count", 256)).coerceIn(1, 1024)
         scope.launch {
             try {
                 modUpdateMutex.lock()
                 try {
-                    val destination = GameDestination.open(File(root), version)
-                    withContext(Dispatchers.IO) {
-                        destination.verifyAccess()
-                        if (checkLoader) check(destination.checkNeoForge()) { "需要更新 NeoForge 驱动至 21.1.235 或更高版本" }
-                    }
+                    withContext(Dispatchers.IO + NonCancellable) { ModUpdateTransaction.recoverInterrupted(modsDir) }
                     val serverFiles = fetchServerFileList().toSet()
                     check(serverFiles.isNotEmpty()) { "无法读取服务器模组列表，未修改本地文件" }
                     val csvMods = withContext(Dispatchers.IO) {
@@ -1194,23 +1163,27 @@ class MainActivity : AppCompatActivity() {
                     }
                     check(csvMods.isNotEmpty()) { "模组清单为空，未修改本地文件" }
                     val csvSet = csvMods.map { it.fileName }.toSet()
+                    val toDownload = filterOutUnchangedMods(modsDir, csvMods)
+                    val missing = toDownload.filter { it.fileName !in serverFiles }
+                    check(missing.isEmpty()) { "服务器缺少清单中的文件：${missing.joinToString { it.fileName }}" }
+                    val removals = withContext(Dispatchers.IO) {
+                        if (prefs.getBoolean("clean_orphan_files", true)) {
+                            val keep = prefs.getStringSet("mod_whitelist", emptySet()).orEmpty()
+                            modsDir.listFiles().orEmpty().filter {
+                                it.isFile && it.extension.equals("jar", true) && it.name !in csvSet && it.name !in keep
+                            }.map { it.name }
+                        } else emptyList()
+                    }
+                    val completed = AtomicInteger(0)
                     withContext(Dispatchers.IO) {
-                        try {
-                            val installed = withContext(NonCancellable) { destination.begin() }
-                            val toDownload = csvMods.filterNot { destination.matches(it.fileName, it.size, it.sha256) }
-                            val missing = toDownload.filter { it.fileName !in serverFiles }
-                            check(missing.isEmpty()) { "服务器缺少清单中的文件：${missing.joinToString { it.fileName }}" }
-                            val removals = if (clean) GameFiles.removals(installed, csvSet, keep) else emptyList()
-                            val completed = AtomicInteger(0)
+                        ModUpdateTransaction(modsDir).use { transaction ->
                             val sem = kotlinx.coroutines.sync.Semaphore(threadCount)
                             coroutineScope {
                                 toDownload.map { mod -> async {
                                     sem.acquire()
                                     try {
                                         val encoded = URLEncoder.encode(mod.fileName, "UTF-8").replace("+", "%20")
-                                        destination.download(this@MainActivity, mod.fileName, mod.size, mod.sha256) { staged ->
-                                            downloadWithRetry(Constants.BASE_URL + encoded, mod, staged)
-                                        }
+                                        downloadWithRetry(Constants.BASE_URL + encoded, mod, transaction.staged(mod.fileName))
                                         val done = completed.incrementAndGet()
                                         withContext(Dispatchers.Main) {
                                             binding.pageHome.progressBar.progress = done * 100 / toDownload.size.coerceAtLeast(1)
@@ -1220,45 +1193,71 @@ class MainActivity : AppCompatActivity() {
                                 } }.awaitAll()
                             }
                             currentCoroutineContext().ensureActive()
-                            withContext(NonCancellable) { destination.commit(toDownload.map { it.fileName }, removals) }
-                            appendLog(if (toDownload.isEmpty() && removals.isEmpty()) "All mods are up-to-date!"
-                                else "Update completed: ${toDownload.size} installed, ${removals.size} obsolete files removed")
-                        } finally {
-                            withContext(NonCancellable) { destination.close() }
+                            // A cancellation cannot interrupt the short backup/commit/rollback critical section.
+                            withContext(NonCancellable) {
+                                transaction.commit(toDownload.map { it.fileName }, removals)
+                            }
                         }
                     }
+                    appendLog(if (toDownload.isEmpty() && removals.isEmpty()) "All mods are up-to-date!"
+                        else "Update completed: ${toDownload.size} installed, ${removals.size} obsolete files removed")
                     binding.pageHome.tvStatus.text = "更新完成"
-                    offerResourcePack(destination)
+                    offerResourcePack(target)
                 } finally { modUpdateMutex.unlock() }
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
+                LogManager.log("更新失败（保留/恢复旧文件）: ${e.message}")
                 appendLog("[FAILED] ${e.message}")
-                showAccessError("更新已停止", e)
+                showError(Constants.ERROR05)
             } finally {
                 isProcessing = false
-                binding.pageHome.btnSelectDir.isEnabled = true
-                binding.pageHome.progressBar.visibility = View.GONE
                 refreshTargetModsDir()
+                binding.pageHome.progressBar.visibility = View.GONE
             }
         }
     }
-    private suspend fun offerResourcePack(destination: GameDestination) {
-        try {
-            if (withContext(Dispatchers.IO) { destination.hasPack() }) return
-            MaterialAlertDialogBuilder(this, R.style.DialogAnimation)
-                .setTitle("安装服务器材质包")
-                .setMessage("是否安装内置的服务器材质包？将写入 ${destination.version} 的 resourcepacks 目录。")
-                .setPositiveButton("安装") { _, _ -> scope.launch {
-                    try {
-                        withContext(Dispatchers.IO) { destination.installPack(this@MainActivity) }
-                        appendLog("材质包安装完成")
-                        Toast.makeText(this@MainActivity, "材质包安装完成", Toast.LENGTH_SHORT).show()
-                    } catch (e: CancellationException) { throw e }
-                    catch (e: Exception) { showAccessError("材质包安装失败", e) }
-                } }.setNegativeButton("取消", null).show()
-        } catch (e: CancellationException) { throw e }
-        catch (e: Exception) { showAccessError("模组已更新，但无法检查材质包", e) }
+
+    private fun offerResourcePack(target: UpdateTarget) {
+        val dest = target.resourcePack
+        if (!dest.isFile) MaterialAlertDialogBuilder(this, R.style.DialogAnimation)
+            .setTitle("安装服务器材质包")
+            .setMessage("是否安装内置的服务器材质包？将写入 ${target.versionDir.name} 的 resourcepacks 目录。")
+            .setPositiveButton("安装") { _, _ -> scope.launch { installResourcePack(dest) } }
+            .setNegativeButton("取消", null).show()
     }
+
+    private suspend fun installResourcePack(dest: File) {
+        try {
+            withContext(Dispatchers.IO) {
+                dest.parentFile?.mkdirs()
+                val part = File(dest.parentFile, ".generated-${UUID.randomUUID()}.zip")
+                try {
+                    resources.openRawResource(R.raw.generated).use { input -> part.outputStream().use { input.copyTo(it) } }
+                    java.util.zip.ZipFile(part).use { zip ->
+                        check(zip.getEntry("pack.mcmeta") != null) { "材质包缺少 pack.mcmeta" }
+                    }
+                    currentCoroutineContext().ensureActive()
+                    FileSafety.publish(part, dest)
+                } finally { part.delete() }
+            }
+            appendLog("材质包已安装: ${dest.absolutePath}")
+            Toast.makeText(this, "材质包安装完成", Toast.LENGTH_SHORT).show()
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) {
+            appendLog("材质包安装失败: ${e.message}")
+            Toast.makeText(this, "材质包安装失败: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private suspend fun filterOutUnchangedMods(modsDir: File, csvMods: List<ModInfo>) = withContext(Dispatchers.IO) {
+        csvMods.filterNot { mod -> val local = File(modsDir, mod.fileName); local.exists() && local.length() == mod.size && calculateMD5(local) == mod.md5 }
+    }
+
+    private fun calculateMD5(file: File) = try {
+        val digest = MessageDigest.getInstance("MD5"); file.inputStream().use { fis -> val buf = ByteArray(8192); var len: Int
+            while (fis.read(buf).also { len = it } != -1) digest.update(buf, 0, len) }; digest.digest().joinToString("") { "%02x".format(it) }
+    } catch (e: Exception) { null }
+
     fun appendLog(msg: String) { runOnUiThread { binding.pageHome.tvLog.text = "${binding.pageHome.tvLog.text}\n$msg"; binding.pageHome.logScroll.post { binding.pageHome.logScroll.fullScroll(View.FOCUS_DOWN) } } }
 
     private fun exportLogToFile() {

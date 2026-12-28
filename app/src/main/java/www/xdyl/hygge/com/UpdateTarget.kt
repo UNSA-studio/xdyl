@@ -9,20 +9,16 @@ internal data class UpdateTarget private constructor(val versionDir: File) {
     val resourcePack: File get() = File(versionDir, "resourcepacks/generated.zip")
 
     companion object {
-        fun resolve(launcherRoot: File, version: String, createMods: Boolean = true): UpdateTarget? {
-            if (!launcherRoot.isDirectory || runCatching { FileSafety.checkedName(version) }.isFailure) return null
+        fun resolve(launcherRoot: File, version: String): UpdateTarget? {
+            if (!launcherRoot.isDirectory || version.isBlank() || version == "." || version == ".." ||
+                version.contains('/') || version.contains('\\')) return null
             return try {
                 val minecraft = listOf(".minecraft", "minecraft")
                     .map { File(launcherRoot, it) }.firstOrNull { it.isDirectory } ?: return null
-                val versions = File(minecraft, "versions")
-                val versionDir = File(versions, version)
+                val versionDir = File(File(minecraft, "versions"), version)
                 if (!versionDir.isDirectory) return null
                 val target = UpdateTarget(versionDir)
-                if (listOf(minecraft, versions, versionDir, target.modsDir).any {
-                        java.nio.file.Files.isSymbolicLink(it.toPath())
-                    }) return null
-                if (target.modsDir.exists() && !target.modsDir.isDirectory) return null
-                if (createMods && !target.modsDir.isDirectory && !target.modsDir.mkdir()) return null
+                if (!target.modsDir.isDirectory && !target.modsDir.mkdirs()) return null
                 target
             } catch (_: SecurityException) {
                 null
