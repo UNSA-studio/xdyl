@@ -23,6 +23,7 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         ctx = this
+        if (android.os.Build.VERSION.SDK_INT >= 30) ShizukuAccess.initialize(this)
         www.xdyl.hygge.com.appearance.UiAppearance.install(this)
         // 全局加载指示器：所有网络请求自动亮起右上角形变 LoadingIndicator
         LoadingOverlay.install(this)

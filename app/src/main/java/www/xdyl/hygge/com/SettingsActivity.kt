@@ -22,6 +22,8 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var binding: ActivitySettingsBinding
     private lateinit var prefs: SharedPreferences
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+    private var renderingShizuku = false
+    private val shizukuChanged: () -> Unit = { renderShizuku() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -39,6 +41,7 @@ class SettingsActivity : AppCompatActivity() {
 
         // 先加载设置（此时监听器尚未绑定）
         loadPrefs()
+        setupShizuku()
 
         // 绑定扩展模式开关监听器（确保在 loadPrefs 之后，避免初始化时触发）
         binding.swExtensionMode.setOnCheckedChangeListener { _, isChecked ->
@@ -365,6 +368,7 @@ class SettingsActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        renderShizuku()
         updateThreadHint()
     }
 
@@ -655,5 +659,39 @@ except Exception as e:
             .show()
     }
 
-    override fun onDestroy() { super.onDestroy(); scope.cancel() }
+    private fun setupShizuku() {
+        if (android.os.Build.VERSION.SDK_INT < 30) {
+            binding.cardShizuku.visibility = View.GONE
+            return
+        }
+        ShizukuAccess.observe(shizukuChanged)
+        binding.swShizuku.setOnCheckedChangeListener { _, checked ->
+            if (!renderingShizuku) {
+                ShizukuAccess.setEnabled(checked)
+                renderShizuku()
+            }
+        }
+        binding.btnShizuku.setOnClickListener {
+            val launch = packageManager.getLaunchIntentForPackage(ShizukuAccess.MANAGER)
+            if (launch == null) Toast.makeText(this, "请先安装并启动 Shizuku", Toast.LENGTH_LONG).show()
+            else try { startActivity(launch) } catch (e: Exception) {
+                Toast.makeText(this, "无法打开 Shizuku：${e.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+        renderShizuku()
+    }
+    private fun renderShizuku() {
+        if (android.os.Build.VERSION.SDK_INT < 30 || isFinishing || isDestroyed) return
+        val state = ShizukuAccess.state()
+        renderingShizuku = true
+        binding.swShizuku.isChecked = ShizukuAccess.enabled()
+        binding.swShizuku.isEnabled = state != ShizukuAccess.State.ASKING
+        binding.tvShizukuStatus.text = state.message
+        renderingShizuku = false
+    }
+    override fun onDestroy() {
+        if (android.os.Build.VERSION.SDK_INT >= 30) ShizukuAccess.remove(shizukuChanged)
+        scope.cancel()
+        super.onDestroy()
+    }
 }

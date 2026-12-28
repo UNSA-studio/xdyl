@@ -54,15 +54,28 @@ class ModUpdateTransaction(private val modsDir: File) : AutoCloseable {
     companion object {
         /** Recover an interrupted commit before starting another update. Unfinished downloads never touched live jars. */
         fun recoverInterrupted(modsDir: File) {
-            modsDir.listFiles().orEmpty().filter {
+            val entries = modsDir.listFiles() ?: throw IOException("无法列出 mods，已停止事务恢复与清理")
+            entries.filter {
                 it.isDirectory && it.name.startsWith(".nu-update-") && !Files.isSymbolicLink(it.toPath())
             }.forEach { work ->
+                require(!Files.isSymbolicLink(work.toPath())) { "恢复目录不允许符号链接" }
+                val children = work.listFiles() ?: throw IOException("无法读取恢复目录")
+                require(children.none { Files.isSymbolicLink(it.toPath()) }) { "恢复目录不允许符号链接" }
+                val backupDir = File(work, "backup")
+                if (backupDir.exists()) {
+                    require(backupDir.isDirectory && backupDir.listFiles()?.all {
+                        it.isFile && !Files.isSymbolicLink(it.toPath())
+                    } == true) { "备份目录不可读或包含不安全文件" }
+                }
                 if (!File(work, ".committed").exists()) {
                     val plan = File(work, "plan.txt")
+                    require(children.none { it.name == "plan.txt" } || plan.isFile) { "恢复日志不可访问" }
+                    require(plan.isFile || !backupDir.exists() || backupDir.listFiles()?.isEmpty() == true) { "备份存在但缺少恢复日志，已保留现场" }
                     if (plan.isFile) plan.readLines().filter { it.isNotBlank() }.asReversed().forEach { row ->
                         val fields = row.split('\t', limit = 2)
                         require(fields.size == 2 && fields[0] in listOf("0", "1")) { "Invalid recovery journal" }
                         val name = FileSafety.checkedName(fields[1])
+                        require(!Files.isSymbolicLink(File(modsDir, name).toPath())) { "恢复目标不允许符号链接" }
                         val backup = File(work, "backup/$name")
                         if (backup.isFile) FileSafety.publish(backup, File(modsDir, name))
                         else if (fields[0] == "0") Files.deleteIfExists(File(modsDir, name).toPath())

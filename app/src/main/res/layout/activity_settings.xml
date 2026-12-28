@@ -41,6 +41,56 @@
                 android:layout_marginStart="4dp"/>
         </LinearLayout>
 
+        <!-- Shizuku is optional and is never requested at application startup. -->
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/cardShizuku"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp"
+            app:cardBackgroundColor="#2A2A2A"
+            app:cardCornerRadius="12dp">
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingHorizontal="16dp"
+                android:paddingVertical="8dp">
+                <com.google.android.material.switchmaterial.SwitchMaterial
+                    android:id="@+id/swShizuku"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    android:saveEnabled="false"
+                    android:text="Shizuku 目录访问"
+                    android:textColor="@android:color/white"
+                    android:textSize="16sp" />
+                <TextView
+                    android:id="@+id/tvShizukuStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:accessibilityLiveRegion="polite"
+                    android:paddingBottom="6dp"
+                    android:textColor="@color/secondary_light_blue"
+                    android:textSize="14sp" />
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingBottom="6dp"
+                    android:text="用于浏览 Android/data 下的启动器文件夹，更新所选游戏版本的模组和材质包。普通目录无需开启。"
+                    android:textColor="#BFFFFFFF"
+                    android:textSize="13sp" />
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnShizuku"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="end"
+                    android:minHeight="48dp"
+                    android:text="打开 Shizuku"
+                    android:textColor="@color/primary_light_blue" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
         <!-- 版本文件夹名称 -->
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
