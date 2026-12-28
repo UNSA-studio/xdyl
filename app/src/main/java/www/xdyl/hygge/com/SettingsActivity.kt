@@ -372,6 +372,7 @@ class SettingsActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         updateThreadHint()
+        renderShizuku()
     }
 
     /** 就地导出日志：留在设置页，完成后 Toast 提示路径 */
@@ -668,6 +669,5 @@ except Exception as e:
         binding.tvShizukuStatus.text = ShizukuCaller.state(this).message
         renderingShizuku = false
     }
-    override fun onResume() { super.onResume(); renderShizuku() }
     override fun onDestroy() { ShizukuCaller.remove(shizukuChanged); super.onDestroy(); scope.cancel() }
 }
