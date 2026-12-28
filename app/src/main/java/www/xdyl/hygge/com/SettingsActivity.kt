@@ -22,6 +22,8 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var binding: ActivitySettingsBinding
     private lateinit var prefs: SharedPreferences
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+    private var renderingShizuku = false
+    private val shizukuChanged: () -> Unit = { renderShizuku() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,6 +43,10 @@ class SettingsActivity : AppCompatActivity() {
         loadPrefs()
 
         // 绑定扩展模式开关监听器（确保在 loadPrefs 之后，避免初始化时触发）
+        ShizukuCaller.observe(shizukuChanged)
+        binding.swShizuku.setOnCheckedChangeListener { _, checked ->
+            if (!renderingShizuku) { ShizukuCaller.setEnabled(this, checked); renderShizuku() }
+        }
         binding.swExtensionMode.setOnCheckedChangeListener { _, isChecked ->
             if (isChecked) {
                 MaterialAlertDialogBuilder(this, R.style.DialogAnimation)
@@ -655,5 +661,13 @@ except Exception as e:
             .show()
     }
 
-    override fun onDestroy() { super.onDestroy(); scope.cancel() }
+    private fun renderShizuku() {
+        if (isFinishing || isDestroyed) return
+        renderingShizuku = true
+        binding.swShizuku.isChecked = ShizukuCaller.isEnabled(this)
+        binding.tvShizukuStatus.text = ShizukuCaller.state(this).message
+        renderingShizuku = false
+    }
+    override fun onResume() { super.onResume(); renderShizuku() }
+    override fun onDestroy() { ShizukuCaller.remove(shizukuChanged); super.onDestroy(); scope.cancel() }
 }

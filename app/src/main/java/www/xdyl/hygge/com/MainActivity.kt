@@ -1003,7 +1003,18 @@ class MainActivity : AppCompatActivity() {
                 (dir.absolutePath.contains("/Android/data") || dir.absolutePath.contains("/Android/obb"))
         tvRestrictWarning?.visibility = if (isRestricted) View.VISIBLE else View.GONE
         scope.launch(Dispatchers.IO) {
-            val files = dir.listFiles()?.toList()?.sortedWith(compareBy<File> { it.isDirectory }.thenBy { it.name }) ?: emptyList()
+            val files = if (isRestricted && ShizukuCaller.canUse(this@MainActivity)) {
+                try {
+                    ShizukuCaller.listDir(this@MainActivity, dir).sortedWith(compareBy<File> { it.isDirectory }.thenBy { it.name })
+                } catch (e: Exception) {
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(this@MainActivity, "读取受限目录失败：${e.message}", Toast.LENGTH_LONG).show()
+                    }
+                    emptyList()
+                }
+            } else {
+                dir.listFiles()?.toList()?.sortedWith(compareBy<File> { it.isDirectory }.thenBy { it.name }) ?: emptyList()
+            }
             withContext(Dispatchers.Main) {
                 fileAdapter = FileAdapter(files) { if (it.isDirectory) navigateToDirectory(it) }
                 recyclerView!!.adapter = fileAdapter; tvPath!!.text = dir.absolutePath; updateUpButtonState()

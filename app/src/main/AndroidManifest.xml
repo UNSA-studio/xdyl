@@ -17,6 +17,12 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Xdyl"
         android:usesCleartextTraffic="true">
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:exported="true"
+            android:multiprocess="false"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
         <activity
             android:name="www.xdyl.hygge.com.MainActivity"
             android:exported="true">
