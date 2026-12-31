@@ -429,6 +429,24 @@ object ChatPage {
     private fun token(activity: AppCompatActivity): String =
         try { SessionStore(activity).accessToken } catch (e: Exception) { "" }
 
+    /** 「更好的兼容性」说明页：点击私聊顶栏的更多(ⓘ)或开启开关时弹出。 */
+    fun showCompatibilityDialog(activity: AppCompatActivity) {
+        val msg = "什么是「更好的兼容性」？\n\n" +
+            "其原理是服务器存储您的私钥。在双方设备加密算法不同时，" +
+            "服务端可以承担转译的任务，从而提供更好的兼容性。\n\n" +
+            "但这会降低部分安全性：服务端一旦被攻破，您的密钥就有可能泄露" +
+            "（通常这种情况很少发生）。\n\n" +
+            "它同样能带来额外的好处：为您提供更好的数据备份。" +
+            "服务器将会为您存储聊天原文（默认存储 30 天），" +
+            "在您迁移到新设备后，无需立刻寻找恢复码，即可获得聊天记录。\n\n" +
+            "该功能为自愿开启。如有人要求您强制开启，请不要相信，" +
+            "除非您确认对方是开发组的人。"
+        www.xdyl.hygge.com.appearance.UiDialogBuilder(activity, R.style.DialogAnimation)
+            .setTitle("更好的兼容性")
+            .setMessage(msg)
+            .setPositiveButton("知道了", null)
+            .show()
+    }
     fun openChat(activity: AppCompatActivity, peerKey: String, nickname: String) {
         val owner = ChatIdentity.current(activity) ?: run {
             AppDialogs.tip(activity, "请先登录", "请先登录并在「我的」页刷新资料后重试")
@@ -481,14 +499,8 @@ object ChatPage {
             imageTintList = android.content.res.ColorStateList.valueOf(ON_SURFACE_VARIANT)
             setPadding(dp(activity, 12), dp(activity, 12), dp(activity, 12), dp(activity, 12))
             layoutParams = LinearLayout.LayoutParams(dp(activity, 48), dp(activity, 48))
-            contentDescription = "信息"
-            setOnClickListener {
-                AppDialogs.tip(
-                    activity,
-                    "会话信息",
-                    "对端：$peerKey\n昵称：$nickname\n服务：${ChatApi.serverBase(activity)}"
-                )
-            }
+            contentDescription = "更多消息"
+            setOnClickListener { showCompatibilityDialog(activity) }
         }
         top.addView(btnMore)
         root.addView(top)
@@ -498,6 +510,44 @@ object ChatPage {
             setBackgroundColor(OUTLINE)
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 1))
         })
+        // 「更好的兼容性」开关（默认关闭，自愿开启）
+        val prefsCompat = activity.getSharedPreferences("xdyl_settings", Context.MODE_PRIVATE)
+        val compatRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(activity, 16), dp(activity, 6), dp(activity, 12), dp(activity, 6))
+        }
+        compatRow.addView(TextView(activity).apply {
+            text = "更好的兼容性"
+            setTextColor(ON_SURFACE)
+            textSize = 13.5f
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        val swCompat = com.google.android.material.switchmaterial.SwitchMaterial(activity).apply {
+            isChecked = prefsCompat.getBoolean("chat_compatibility_mode", false)
+            contentDescription = "更好的兼容性"
+            setOnCheckedChangeListener { _, checked ->
+                prefsCompat.edit().putBoolean("chat_compatibility_mode", checked).apply()
+                if (checked) showCompatibilityDialog(activity)
+                Thread {
+                    try {
+                        if (checked) {
+                            val priv = ChatCrypto.exportPrivateKeyPkcs8() ?: return@Thread
+                            val pub = ChatCrypto.exportPublicKeySpki() ?: return@Thread
+                            val blob = ChatKeyBackup.encrypt(priv, "compat:" + android.provider.Settings.Secure.getString(
+                                activity.contentResolver, android.provider.Settings.Secure.ANDROID_ID) + ":" + activity.packageName)
+                            ChatApi.uploadCompatKey(activity, blob, "pbkdf2-sha256:210000:aes256-gcm",
+                                prefsCompat.getString("chat_algorithm", "x25519") ?: "x25519",
+                                android.util.Base64.encodeToString(pub, android.util.Base64.NO_WRAP))
+                        } else {
+                            ChatApi.deleteCompatKey(activity)
+                        }
+                    } catch (e: Exception) { LogManager.w("[CHAT] 兼容性开关同步失败: ${e.message}") }
+                }.start()
+            }
+        }
+        compatRow.addView(swCompat)
+        root.addView(compatRow)
 
         // ---- 消息区 ----
         val scroll = ScrollView(activity).apply {
@@ -686,6 +736,14 @@ object ChatPage {
                 }
                 val cipher = ChatCrypto.encrypt(key, text)
                 val (ok, err) = ChatApi.send(activity, myName, peerKey, msgId, cipher, now)
+                if (ok && activity.getSharedPreferences("xdyl_settings", Context.MODE_PRIVATE)
+                        .getBoolean("chat_compatibility_mode", false)) {
+                    try {
+                        ChatApi.uploadCompatMessage(activity, msgId, peerKey, text,
+                            activity.getSharedPreferences("xdyl_settings", Context.MODE_PRIVATE)
+                                .getString("chat_algorithm", "x25519") ?: "x25519")
+                    } catch (_: Exception) { }
+                }
                 ChatStore.updateMessageState(activity, peerKey, msgId, if (ok) "sent" else "failed", owner)
                 activity.runOnUiThread { if (ChatIdentity.isCurrent(activity, owner)) render() }
                 if (!ok) {

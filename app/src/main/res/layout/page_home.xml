@@ -113,6 +113,18 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/cardDownload" />
 
+    <!-- SHA 校验阶段的波浪等待动画 -->
+    <com.google.android.material.loadingindicator.LoadingIndicator
+        android:id="@+id/ldVerify"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:layout_marginTop="12dp"
+        android:visibility="gone"
+        app:indicatorColor="@color/primary_light_blue"
+        app:indicatorSize="40dp"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/ldVerify" />
     <TextView
         android:id="@+id/tvStatus"
         android:layout_width="wrap_content"

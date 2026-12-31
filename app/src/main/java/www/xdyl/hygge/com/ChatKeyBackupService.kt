@@ -49,8 +49,10 @@ object ChatKeyBackupService {
             val pwdBlob = ChatKeyBackup.encrypt(payload, password)
             val codeBlob = ChatKeyBackup.encrypt(payload, normCode)
             val codeHash = sha256Hex(normCode)
+            // 用登录密码再加密一份「恢复码原文」，便于用户之后凭密码回看（服务端只存密文）
+            val codeViewBlob = ChatKeyBackup.encrypt(normCode.toByteArray(Charsets.UTF_8), password)
 
-            if (!ChatApi.uploadKeyBackup(context, pwdBlob, codeBlob, codeHash, KDF_DESC)) {
+            if (!ChatApi.uploadKeyBackup(context, pwdBlob, codeBlob, codeHash, KDF_DESC, codeViewBlob, KDF_DESC)) {
                 LogManager.w("[CHAT] 备份上传失败")
                 return null
             }
@@ -153,6 +155,24 @@ object ChatKeyBackupService {
     /** 本地保存的恢复码（可能为 null） */
     fun savedCode(context: Context): String? =
         context.getSharedPreferences(PREF, Context.MODE_PRIVATE).getString(KEY_CODE, null)
+
+    /**
+     * 凭登录密码回看恢复码。
+     * 服务端只返回用密码加密的 code_view_blob，本地解密成功才算密码正确。
+     * 返回 null 表示未备份 / 密码错误 / 旧备份（未存可回看副本）。
+     */
+    fun revealCode(context: Context, password: String): String? {
+        return try {
+            val view = ChatApi.fetchCodeView(context) ?: return null
+            val plain = ChatKeyBackup.decrypt(view.codeViewBlob, password) ?: return null
+            val norm = String(plain, Charsets.UTF_8)
+            if (!ChatKeyBackup.looksLikeCode(norm)) return null
+            norm
+        } catch (e: Exception) {
+            LogManager.e("[CHAT] 回看恢复码失败: " + e.message)
+            null
+        }
+    }
 
     private fun sha256Hex(s: String): String {
         val d = MessageDigest.getInstance("SHA-256").digest(s.toByteArray(Charsets.UTF_8))

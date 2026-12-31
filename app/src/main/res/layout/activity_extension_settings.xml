@@ -475,6 +475,53 @@
                     app:backgroundTint="@color/primary_light_blue"/>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
+
+        <!-- 聊天密钥（加密算法选择） -->
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            app:cardBackgroundColor="#262626"
+            app:cardCornerRadius="12dp">
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="16dp">
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="聊天密钥"
+                    android:textColor="@color/primary_light_blue"
+                    android:textSize="16sp"
+                    android:textStyle="bold"/>
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="选择发送消息时使用的加密算法（需双方算法兼容）"
+                    android:textColor="#AAAAAA"
+                    android:textSize="12sp"
+                    android:layout_marginTop="4dp"/>
+                <RadioGroup
+                    android:id="@+id/rgChatAlgorithm"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp">
+                    <RadioButton
+                        android:id="@+id/rbAlgorithmX25519"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="X25519（推荐，兼容 iOS）"
+                        android:textColor="@android:color/white"/>
+                    <RadioButton
+                        android:id="@+id/rbAlgorithmP256"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="P-256"
+                        android:textColor="@android:color/white"/>
+                </RadioGroup>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
         </LinearLayout>
     </ScrollView>
 </FrameLayout>

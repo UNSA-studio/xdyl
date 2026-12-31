@@ -10,6 +10,9 @@ export const routes = [
   [/^\/chat\/device\/register$/, ['POST']],
   [/^\/chat\/key-backup$/, ['GET', 'POST', 'PUT', 'DELETE']],
   [/^\/chat\/key-backup\/lookup$/, ['POST']],
+  [/^\/chat\/key-backup\/code-view$/, ['GET']],
+  [/^\/chat\/compat\/key$/, ['GET', 'PUT', 'DELETE']],
+  [/^\/chat\/compat\/messages$/, ['POST']],
   [/^\/chat\/v2\/capabilities$/, ['GET']], [/^\/chat\/v2\/session$/, ['POST', 'DELETE']],
   [/^\/chat\/v2\/devices$/, ['GET']], [/^\/chat\/v2\/devices\/[^/]+$/, ['DELETE']],
   [/^\/chat\/v2\/devices\/[^/]+\/keys$/, ['POST']], [/^\/chat\/v2\/users\/[^/]+\/keys$/, ['GET']],
@@ -84,7 +87,7 @@ export function createWorker(overrides = {}) {
     async scheduled(controller, env, ctx) {
       if (!env.DB?.prepare) return;
       const db = env.DB.withSession ? env.DB.withSession('first-primary') : env.DB;
-      const work = async () => { await drainBark(env, db, deps); await cleanup(db, deps.now()); await sweepRecovery(env,db,deps.now()); };
+      const work = async () => { await drainBark(env, db, deps); await cleanup(db, deps.now()); await sweepRecovery(env,db,deps.now()); await db.prepare('DELETE FROM v2_compat_messages WHERE expires_at<=?').bind(deps.now()).run().catch(()=>{}); };
       // Persisted outbox/lease survives failed runs; never log request or error bodies.
       ctx.waitUntil(work().catch(() => console.error('nu_chat_maintenance_failed')));
     }

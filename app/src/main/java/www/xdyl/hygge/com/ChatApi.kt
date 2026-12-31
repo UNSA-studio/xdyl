@@ -568,13 +568,26 @@ object ChatApi {
      * pwdBlob / codeBlob 都是客户端加密后的密文，服务端拿到也解不开。
      */
     fun uploadKeyBackup(context: Context, pwdBlob: String, codeBlob: String,
-                        codeHash: String, kdf: String): Boolean {
-        val r = call(context, "PUT", "/chat/key-backup", JSONObject()
+                        codeHash: String, kdf: String,
+                        codeViewBlob: String? = null, codeViewKdf: String? = null): Boolean {
+        val body = JSONObject()
             .put("pwd_blob", pwdBlob)
             .put("code_blob", codeBlob)
             .put("code_hash", codeHash)
-            .put("kdf", kdf)) ?: return false
+            .put("kdf", kdf)
+        if (codeViewBlob != null) body.put("code_view_blob", codeViewBlob)
+        if (codeViewKdf != null) body.put("code_view_kdf", codeViewKdf)
+        val r = call(context, "PUT", "/chat/key-backup", body) ?: return false
         return r.optBoolean("ok", false)
+    }
+    /** 回看恢复码：服务端返回用登录密码加密的密文 blob，由客户端解密 */
+    data class CodeView(val codeViewBlob: String, val codeViewKdf: String)
+    fun fetchCodeView(context: Context): CodeView? {
+        val r = get(context, "/chat/key-backup/code-view") ?: return null
+        val d = r.optJSONObject("data") ?: r
+        val blob = d.optString("code_view_blob", "")
+        if (blob.isBlank()) return null
+        return CodeView(blob, d.optString("code_view_kdf", ""))
     }
 
     /** 取回自己的备份；不存在返回 null */
@@ -587,6 +600,32 @@ object ChatApi {
         return KeyBackup(pwd, code, d.optString("kdf", ""))
     }
 
+    // ==================== 更好的兼容性（自愿开启） ====================
+    /** 上传用登录密码加密的私钥（服务端仍拿不到明文） */
+    fun uploadCompatKey(context: Context, keyBlob: String, kdf: String,
+                        algorithm: String, publicKey: String): Boolean {
+        val r = call(context, "PUT", "/chat/compat/key", JSONObject()
+            .put("key_blob", keyBlob)
+            .put("kdf", kdf)
+            .put("algorithm", algorithm)
+            .put("public_key", publicKey)) ?: return false
+        return r.optBoolean("ok", false)
+    }
+    /** 关闭兼容性，删除服务端保存的加密私钥 */
+    fun deleteCompatKey(context: Context): Boolean {
+        val r = call(context, "DELETE", "/chat/compat/key", JSONObject()) ?: return false
+        return r.optBoolean("ok", false)
+    }
+    /** 上传聊天原文（保留 30 天，供跨设备转译与备份） */
+    fun uploadCompatMessage(context: Context, messageId: String, peer: String,
+                            plaintext: String, algorithm: String): Boolean {
+        val r = post(context, "/chat/compat/messages", JSONObject()
+            .put("message_id", messageId)
+            .put("peer", peer)
+            .put("plaintext", plaintext)
+            .put("algorithm", algorithm)) ?: return false
+        return r.optBoolean("ok", false)
+    }
     /** 凭恢复码哈希校验并取回备份 */
     fun lookupKeyBackup(context: Context, codeHash: String): KeyBackup? {
         val r = post(context, "/chat/key-backup/lookup", JSONObject()

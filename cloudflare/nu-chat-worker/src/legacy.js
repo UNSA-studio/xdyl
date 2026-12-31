@@ -163,11 +163,16 @@ export async function legacy(req, env, db, url, deps) {
     const b = object(await body(req), ['pwd_blob', 'code_blob', 'code_hash', 'kdf']);
     text(b.pwd_blob, 8000); text(b.code_blob, 8000); text(b.kdf, 64);
     if (typeof b.code_hash !== 'string' || !/^[0-9a-f]{64}$/.test(b.code_hash)) fail(400, 'INVALID_REQUEST');
-    await atomic(db, [q(db, `INSERT INTO v2_key_backups(subject,pwd_blob,code_blob,code_hash,kdf,updated_at)
-      VALUES(?,?,?,?,?,?)
+    // Optional password-wrapped recovery code (lets the user re-view it after re-entering password).
+    const viewBlob = typeof b.code_view_blob === 'string' ? text(b.code_view_blob, 8000) : null;
+    const viewKdf = typeof b.code_view_kdf === 'string' ? text(b.code_view_kdf, 64) : null;
+    await atomic(db, [q(db, `INSERT INTO v2_key_backups(subject,pwd_blob,code_blob,code_hash,kdf,updated_at,code_view_blob,code_view_kdf)
+      VALUES(?,?,?,?,?,?,?,?)
       ON CONFLICT(subject) DO UPDATE SET pwd_blob=excluded.pwd_blob, code_blob=excluded.code_blob,
-        code_hash=excluded.code_hash, kdf=excluded.kdf, updated_at=excluded.updated_at`,
-      owner, b.pwd_blob, b.code_blob, b.code_hash, b.kdf, now)]);
+        code_hash=excluded.code_hash, kdf=excluded.kdf, updated_at=excluded.updated_at,
+        code_view_blob=COALESCE(excluded.code_view_blob, v2_key_backups.code_view_blob),
+        code_view_kdf=COALESCE(excluded.code_view_kdf, v2_key_backups.code_view_kdf)`,
+      owner, b.pwd_blob, b.code_blob, b.code_hash, b.kdf, now, viewBlob, viewKdf)]);
     return { ok: true, data: { updated_at_ms: now } };
   }
   if (path === '/chat/key-backup' && req.method === 'GET') {
@@ -187,11 +192,53 @@ export async function legacy(req, env, db, url, deps) {
     return { ok: true, data: { pwd_blob: row.pwd_blob, code_blob: row.code_blob,
       kdf: row.kdf, updated_at_ms: row.updated_at } };
   }
+  if (path === '/chat/key-backup/code-view' && req.method === 'GET') {
+    query(url, []); await noBody(req);
+    const row = await q(db, 'SELECT code_view_blob,code_view_kdf,updated_at FROM v2_key_backups WHERE subject=?', owner).first();
+    if (!row) fail(404, 'BACKUP_NOT_FOUND');
+    if (!row.code_view_blob) fail(404, 'CODE_VIEW_UNAVAILABLE');
+    return { ok: true, data: { code_view_blob: row.code_view_blob, code_view_kdf: row.code_view_kdf || '', updated_at_ms: row.updated_at } };
+  }
   if (path === '/chat/key-backup' && req.method === 'DELETE') {
     query(url, []); await noBody(req);
     await q(db, 'DELETE FROM v2_key_backups WHERE subject=?', owner).run();
     return { ok: true };
   }
 
+  // ---------------- 更好的兼容性（自愿开启） ----------------
+  // 用户主动开启后，客户端把「用登录密码加密的私钥」上传到这里；服务端仍拿不到明文。
+  // 同时客户端会把聊天原文发送到这里（保留 30 天），用于跨设备算法不同时的转译与备份。
+  if (path === '/chat/compat/key' && req.method === 'PUT') {
+    query(url, []);
+    const b = object(await body(req), ['key_blob', 'kdf', 'algorithm', 'public_key']);
+    text(b.key_blob, 16000); text(b.kdf, 64); text(b.algorithm, 32); text(b.public_key, 2000);
+    await atomic(db, [q(db, `INSERT INTO v2_compat_keys(subject,key_blob,kdf,algorithm,public_key,created_at,updated_at)
+      VALUES(?,?,?,?,?,?,?)
+      ON CONFLICT(subject) DO UPDATE SET key_blob=excluded.key_blob, kdf=excluded.kdf,
+        algorithm=excluded.algorithm, public_key=excluded.public_key, updated_at=excluded.updated_at`,
+      owner, b.key_blob, b.kdf, b.algorithm, b.public_key, now, now)]);
+    return { ok: true, data: { enabled: true, updated_at_ms: now } };
+  }
+  if (path === '/chat/compat/key' && req.method === 'GET') {
+    query(url, []); await noBody(req);
+    const row = await q(db, 'SELECT algorithm,public_key,updated_at FROM v2_compat_keys WHERE subject=?', owner).first();
+    return { ok: true, data: row ? { enabled: true, algorithm: row.algorithm, public_key: row.public_key, updated_at_ms: row.updated_at } : { enabled: false } };
+  }
+  if (path === '/chat/compat/key' && req.method === 'DELETE') {
+    query(url, []); await noBody(req);
+    await q(db, 'DELETE FROM v2_compat_keys WHERE subject=?', owner).run();
+    return { ok: true, data: { enabled: false } };
+  }
+  if (path === '/chat/compat/messages' && req.method === 'POST') {
+    query(url, []);
+    const b = object(await body(req), ['message_id', 'peer', 'plaintext', 'algorithm']);
+    text(b.message_id, 200); text(b.peer, 200); text(b.plaintext, 64000); text(b.algorithm, 32);
+    const retention = 30 * DAY;
+    await q(db, `INSERT INTO v2_compat_messages(message_id,sender,recipient,plaintext,algorithm,created_at,expires_at)
+      VALUES(?,?,?,?,?,?,?)
+      ON CONFLICT(message_id) DO NOTHING`,
+      b.message_id, owner, b.peer, b.plaintext, b.algorithm, now, now + retention).run();
+    return { ok: true, data: { retention_days: 30 } };
+  }
   fail(404, 'NOT_FOUND');
 }

@@ -1136,7 +1136,7 @@ class MainActivity : AppCompatActivity() {
             currentCoroutineContext().ensureActive()
             try {
                 DownloadManager(url, mod.size, chunks, true).download(destFile) { }
-                check(destFile.length() == mod.size && FileVerifier().verifyFile(destFile, mod.md5, mod.sha256)) { "校验失败" }
+                check(destFile.length() == mod.size) { "大小校验失败" }
                 appendLog("[OK] ${mod.fileName}")
                 return
             } catch (e: CancellationException) { throw e }
@@ -1204,6 +1204,24 @@ class MainActivity : AppCompatActivity() {
                                 } }.awaitAll()
                             }
                             currentCoroutineContext().ensureActive()
+                            if (toDownload.isNotEmpty()) {
+                                withContext(Dispatchers.Main) {
+                                    binding.pageHome.ldVerify.visibility = View.VISIBLE
+                                    binding.pageHome.tvStatus.text = "正在校验文件 SHA..."
+                                }
+                                withContext(Dispatchers.IO) {
+                                    for (mod in toDownload) {
+                                        currentCoroutineContext().ensureActive()
+                                        val staged = transaction.staged(mod.fileName)
+                                        check(FileVerifier().verifyFile(staged, mod.md5, mod.sha256)) {
+                                            "SHA 校验失败: ${mod.fileName}"
+                                        }
+                                    }
+                                }
+                                withContext(Dispatchers.Main) {
+                                    binding.pageHome.ldVerify.visibility = View.GONE
+                                }
+                            }
                             // A cancellation cannot interrupt the short backup/commit/rollback critical section.
                             withContext(NonCancellable) {
                                 transaction.commit(toDownload.map { it.fileName }, removals)
@@ -1224,6 +1242,7 @@ class MainActivity : AppCompatActivity() {
                 isProcessing = false
                 refreshTargetModsDir()
                 binding.pageHome.progressBar.visibility = View.GONE
+                binding.pageHome.ldVerify.visibility = View.GONE
             }
         }
     }

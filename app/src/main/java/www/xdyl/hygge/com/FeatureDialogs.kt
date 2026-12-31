@@ -1366,6 +1366,7 @@ object FeatureDialogs {
                 Triple("修改用户名", "修改你的账号昵称", { changeUsername(activity) }),
                 Triple("修改密码", "修改登录密码", { changePassword(activity) }),
                 Triple("聊天密钥备份", "加密备份密钥，可用于换机/重装后恢复", { showKeyBackup(activity) }),
+                Triple("查看我的恢复码", "忘了恢复码？输入登录密码即可回看", { showRevealCode(activity) }),
                 Triple("用恢复码恢复密钥", "密钥丢失、重装后用它找回聊天记录", { showRestoreByCode(activity) })
             )
         )
@@ -1408,6 +1409,31 @@ object FeatureDialogs {
         }
     }
 
+    /** 查看恢复码：输入登录密码，解密服务端保存的密码加密副本后显示 */
+    fun showRevealCode(activity: AppCompatActivity) {
+        AppDialogs.input(
+            activity,
+            title = "查看我的恢复码",
+            message = "输入当前登录密码，验证通过后会显示你的恢复码。",
+            hint = "请输入当前登录密码",
+            positive = "查看"
+        ) { pwd ->
+            if (pwd.isEmpty()) {
+                Toast.makeText(activity, "密码不能为空", Toast.LENGTH_SHORT).show()
+                return@input
+            }
+            activity.lifecycleScope.launch {
+                val code = withContext(Dispatchers.IO) {
+                    ChatKeyBackupService.revealCode(activity, pwd)
+                }
+                if (code == null) {
+                    Toast.makeText(activity, "密码错误，或此账号未保存可回看的恢复码备份", Toast.LENGTH_LONG).show()
+                } else {
+                    showRecoveryCode(activity, code)
+                }
+            }
+        }
+    }
     /** 用恢复码恢复密钥 */
     private fun showRestoreByCode(activity: AppCompatActivity) {
         AppDialogs.input(
