@@ -537,7 +537,7 @@ object ChatPage {
                             val blob = ChatKeyBackup.encrypt(priv, "compat:" + android.provider.Settings.Secure.getString(
                                 activity.contentResolver, android.provider.Settings.Secure.ANDROID_ID) + ":" + activity.packageName)
                             ChatApi.uploadCompatKey(activity, blob, "pbkdf2-sha256:210000:aes256-gcm",
-                                prefsCompat.getString("chat_algorithm", "x25519") ?: "x25519",
+                                ChatCrypto.currentAlgorithm(),
                                 android.util.Base64.encodeToString(pub, android.util.Base64.NO_WRAP))
                         } else {
                             ChatApi.deleteCompatKey(activity)
@@ -739,9 +739,7 @@ object ChatPage {
                 if (ok && activity.getSharedPreferences("xdyl_settings", Context.MODE_PRIVATE)
                         .getBoolean("chat_compatibility_mode", false)) {
                     try {
-                        ChatApi.uploadCompatMessage(activity, msgId, peerKey, text,
-                            activity.getSharedPreferences("xdyl_settings", Context.MODE_PRIVATE)
-                                .getString("chat_algorithm", "x25519") ?: "x25519")
+                        ChatApi.uploadCompatMessage(activity, msgId, peerKey, text, ChatCrypto.currentAlgorithm())
                     } catch (_: Exception) { }
                 }
                 ChatStore.updateMessageState(activity, peerKey, msgId, if (ok) "sent" else "failed", owner)

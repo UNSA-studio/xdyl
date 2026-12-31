@@ -89,18 +89,6 @@ class ExtensionSettingsActivity : AppCompatActivity() {
             ).show()
         }
         // 私聊服务器地址
-        // 聊天密钥（加密算法）选择
-        val rgChatAlgorithm = findViewById<RadioGroup>(R.id.rgChatAlgorithm)
-        val rbX25519 = findViewById<RadioButton>(R.id.rbAlgorithmX25519)
-        val rbP256 = findViewById<RadioButton>(R.id.rbAlgorithmP256)
-        val savedAlg = prefs.getString("chat_algorithm", "x25519") ?: "x25519"
-        if (savedAlg == "p256") rbP256.isChecked = true else rbX25519.isChecked = true
-        rgChatAlgorithm.setOnCheckedChangeListener { _, checkedId ->
-            val alg = if (checkedId == R.id.rbAlgorithmP256) "p256" else "x25519"
-            prefs.edit().putString("chat_algorithm", alg).apply()
-            Toast.makeText(this, "聊天加密算法已设为 " + alg.uppercase(), Toast.LENGTH_SHORT).show()
-        }
-
         val etChatServer = findViewById<TextInputEditText>(R.id.etChatServer)
         val btnSaveChatServer = findViewById<MaterialButton>(R.id.btnSaveChatServer)
         // 显示实际生效的地址：手动填写值，或内置默认值（空字符串时）。

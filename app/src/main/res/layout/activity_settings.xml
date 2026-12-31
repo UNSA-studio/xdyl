@@ -19,7 +19,7 @@
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:layout_marginBottom="16dp">
+            android:layout_marginBottom="24dp">
 
             <ImageButton
                 android:id="@+id/btnBack"
@@ -41,20 +41,10 @@
                 android:layout_marginStart="4dp"/>
         </LinearLayout>
 
-        <!-- ========== 文件与更新 ========== -->
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="文件与更新"
-            android:textColor="@color/secondary_light_blue"
-            android:textSize="13sp"
-            android:layout_marginStart="4dp"
-            android:layout_marginBottom="8dp"/>
-
+        <!-- 版本文件夹名称 -->
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="12dp"
             app:cardBackgroundColor="#2A2A2A"
             app:cardCornerRadius="12dp"
             app:cardElevation="0dp"
@@ -64,113 +54,114 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical">
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:padding="12dp">
 
-                <!-- 版本文件夹名称 -->
-                <LinearLayout
-                    android:layout_width="match_parent"
+                <ImageView
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:src="@drawable/ic_folder"
+                    android:tint="@color/primary_light_blue"
+                    android:contentDescription="文件夹"/>
+
+                <com.google.android.material.textfield.TextInputLayout
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:gravity="center_vertical"
-                    android:padding="12dp">
+                    android:layout_weight="1"
+                    android:layout_marginStart="12dp"
+                    android:hint="Minecraft 版本文件夹名"
+                    android:textColorHint="#AAFFFFFF"
+                    app:hintTextColor="@color/primary_light_blue"
+                    app:boxBackgroundColor="@android:color/transparent">
 
-                    <ImageView
-                        android:layout_width="28dp"
-                        android:layout_height="28dp"
-                        android:src="@drawable/ic_folder"
-                        android:tint="@color/primary_light_blue"
-                        android:contentDescription="文件夹"/>
-
-                    <com.google.android.material.textfield.TextInputLayout
-                        android:layout_width="0dp"
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/etVersionName"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:layout_marginStart="12dp"
-                        android:hint="Minecraft 版本文件夹名"
-                        android:textColorHint="#AAFFFFFF"
-                        app:hintTextColor="@color/primary_light_blue"
-                        app:boxBackgroundColor="@android:color/transparent">
-
-                        <com.google.android.material.textfield.TextInputEditText
-                            android:id="@+id/etVersionName"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:text="1.21.1-NeoForge"
-                            android:textColor="@android:color/white"
-                            android:singleLine="true"/>
-                    </com.google.android.material.textfield.TextInputLayout>
-                </LinearLayout>
-
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="1dp"
-                    android:background="#3A3A3A"
-                    android:layout_marginHorizontal="12dp"/>
-
-                <!-- 下载线程数 -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:gravity="center_vertical"
-                    android:padding="12dp">
-
-                    <ImageView
-                        android:layout_width="28dp"
-                        android:layout_height="28dp"
-                        android:src="@drawable/ic_thread"
-                        android:tint="@color/primary_light_blue"
-                        android:contentDescription="线程"/>
-
-                    <com.google.android.material.textfield.TextInputLayout
-                        android:id="@+id/threadInputLayout"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:layout_marginStart="12dp"
-                        android:hint="下载线程数 (20-128)"
-                        android:textColorHint="#AAFFFFFF"
-                        app:hintTextColor="@color/primary_light_blue"
-                        app:boxBackgroundColor="@android:color/transparent">
-
-                        <com.google.android.material.textfield.TextInputEditText
-                            android:id="@+id/etThreadCount"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:text="256"
-                            android:textColor="@android:color/white"
-                            android:inputType="number"
-                            android:singleLine="true"/>
-                    </com.google.android.material.textfield.TextInputLayout>
-
-                    <ImageView
-                        android:id="@+id/ivThreadInfo"
-                        android:layout_width="24dp"
-                        android:layout_height="24dp"
-                        android:src="@drawable/ic_info"
-                        android:tint="@color/primary_light_blue"
-                        android:alpha="0.7"
-                        android:contentDescription="线程说明"
-                        android:background="?attr/selectableItemBackgroundBorderless"
-                        android:layout_marginStart="8dp"/>
-                </LinearLayout>
+                        android:text="1.21.1-NeoForge"
+                        android:textColor="@android:color/white"
+                        android:singleLine="true"/>
+                </com.google.android.material.textfield.TextInputLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- ========== 网络 ========== -->
-        <TextView
+        <View
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="网络"
-            android:textColor="@color/secondary_light_blue"
-            android:textSize="13sp"
-            android:layout_marginStart="4dp"
-            android:layout_marginBottom="8dp"/>
+            android:layout_height="1dp"
+            android:background="#3A3A3A"
+            android:layout_marginTop="12dp"
+            android:layout_marginBottom="12dp"/>
 
+        <!-- 下载线程数 -->
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="12dp"
+            app:cardBackgroundColor="#2A2A2A"
+            app:cardCornerRadius="12dp"
+            app:cardElevation="0dp"
+            app:strokeWidth="1dp"
+            app:strokeColor="#3A3A3A">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:padding="12dp">
+
+                <ImageView
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:src="@drawable/ic_thread"
+                    android:tint="@color/primary_light_blue"
+                    android:contentDescription="线程"/>
+
+                <com.google.android.material.textfield.TextInputLayout
+                    android:id="@+id/threadInputLayout"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="12dp"
+                    android:hint="下载线程数 (20-128)"
+                    android:textColorHint="#AAFFFFFF"
+                    app:hintTextColor="@color/primary_light_blue"
+                    app:boxBackgroundColor="@android:color/transparent">
+
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/etThreadCount"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="256"
+                        android:textColor="@android:color/white"
+                        android:inputType="number"
+                        android:singleLine="true"/>
+                </com.google.android.material.textfield.TextInputLayout>
+
+                <ImageView
+                    android:id="@+id/ivThreadInfo"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:src="@drawable/ic_info"
+                    android:tint="@color/primary_light_blue"
+                    android:alpha="0.7"
+                    android:contentDescription="线程说明"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:layout_marginStart="8dp"/>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="#3A3A3A"
+            android:layout_marginTop="12dp"
+            android:layout_marginBottom="12dp"/>
+
+        <!-- Ping 按钮和结果显示 -->
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
             app:cardBackgroundColor="#2A2A2A"
             app:cardCornerRadius="12dp"
             app:cardElevation="0dp"
@@ -183,7 +174,6 @@
                 android:orientation="vertical"
                 android:padding="12dp">
 
-                <!-- Server Ping -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -210,38 +200,89 @@
                 </LinearLayout>
 
                 <FrameLayout
+
                     android:layout_width="match_parent"
+
                     android:layout_height="wrap_content">
 
                     <TextView
-                        android:id="@+id/tvPingServerResult"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:textColor="@color/primary_light_blue"
-                        android:textSize="14sp"
-                        android:fontFamily="monospace"
-                        android:background="#1E1E1E"
-                        android:padding="8dp"
-                        android:visibility="gone"/>
+
+                    
+
+                                    android:id="@+id/tvPingServerResult"
+
+                    
+
+                                    android:layout_width="match_parent"
+
+                    
+
+                                    android:layout_height="wrap_content"
+
+                    
+
+                                    android:layout_marginTop="4dp"
+
+                    
+
+                                    android:textColor="@color/primary_light_blue"
+
+                    
+
+                                    android:textSize="14sp"
+
+                    
+
+                                    android:fontFamily="monospace"
+
+                    
+
+                                    android:background="#1E1E1E"
+
+                    
+
+                                    android:padding="8dp"
+
+                    
+
+                                    android:visibility="gone"/>
 
                     <com.google.android.material.loadingindicator.LoadingIndicator
+
                         android:id="@+id/ldPingServer"
+
                         android:layout_width="20dp"
+
                         android:layout_height="20dp"
+
                         android:layout_gravity="top|end"
+
                         android:layout_marginTop="8dp"
+
                         android:layout_marginEnd="10dp"
+
                         android:visibility="gone"/>
+
                 </FrameLayout>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
 
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="1dp"
-                    android:background="#3A3A3A"
-                    android:layout_marginVertical="12dp"/>
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            app:cardBackgroundColor="#2A2A2A"
+            app:cardCornerRadius="12dp"
+            app:cardElevation="0dp"
+            app:strokeWidth="1dp"
+            app:strokeColor="#3A3A3A"
+            android:layout_marginTop="8dp">
 
-                <!-- WiFi Ping -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="12dp">
+
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -268,38 +309,89 @@
                 </LinearLayout>
 
                 <FrameLayout
+
                     android:layout_width="match_parent"
+
                     android:layout_height="wrap_content">
 
                     <TextView
-                        android:id="@+id/tvPingWifiResult"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:textColor="@color/primary_light_blue"
-                        android:textSize="14sp"
-                        android:fontFamily="monospace"
-                        android:background="#1E1E1E"
-                        android:padding="8dp"
-                        android:visibility="gone"/>
+
+                    
+
+                                    android:id="@+id/tvPingWifiResult"
+
+                    
+
+                                    android:layout_width="match_parent"
+
+                    
+
+                                    android:layout_height="wrap_content"
+
+                    
+
+                                    android:layout_marginTop="4dp"
+
+                    
+
+                                    android:textColor="@color/primary_light_blue"
+
+                    
+
+                                    android:textSize="14sp"
+
+                    
+
+                                    android:fontFamily="monospace"
+
+                    
+
+                                    android:background="#1E1E1E"
+
+                    
+
+                                    android:padding="8dp"
+
+                    
+
+                                    android:visibility="gone"/>
 
                     <com.google.android.material.loadingindicator.LoadingIndicator
+
                         android:id="@+id/ldPingWifi"
+
                         android:layout_width="20dp"
+
                         android:layout_height="20dp"
+
                         android:layout_gravity="top|end"
+
                         android:layout_marginTop="8dp"
+
                         android:layout_marginEnd="10dp"
+
                         android:visibility="gone"/>
+
                 </FrameLayout>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
 
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="1dp"
-                    android:background="#3A3A3A"
-                    android:layout_marginVertical="12dp"/>
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            app:cardBackgroundColor="#2A2A2A"
+            app:cardCornerRadius="12dp"
+            app:cardElevation="0dp"
+            app:strokeWidth="1dp"
+            app:strokeColor="#3A3A3A"
+            android:layout_marginTop="8dp">
 
-                <!-- MC 服务器 Ping -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="12dp">
+
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -326,44 +418,81 @@
                 </LinearLayout>
 
                 <FrameLayout
+
                     android:layout_width="match_parent"
+
                     android:layout_height="wrap_content">
 
                     <TextView
-                        android:id="@+id/tvPingMcResult"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:textColor="@color/primary_light_blue"
-                        android:textSize="14sp"
-                        android:fontFamily="monospace"
-                        android:background="#1E1E1E"
-                        android:padding="8dp"
-                        android:visibility="gone"/>
+
+                    
+
+                                    android:id="@+id/tvPingMcResult"
+
+                    
+
+                                    android:layout_width="match_parent"
+
+                    
+
+                                    android:layout_height="wrap_content"
+
+                    
+
+                                    android:layout_marginTop="4dp"
+
+                    
+
+                                    android:textColor="@color/primary_light_blue"
+
+                    
+
+                                    android:textSize="14sp"
+
+                    
+
+                                    android:fontFamily="monospace"
+
+                    
+
+                                    android:background="#1E1E1E"
+
+                    
+
+                                    android:padding="8dp"
+
+                    
+
+                                    android:visibility="gone"/>
 
                     <com.google.android.material.loadingindicator.LoadingIndicator
+
                         android:id="@+id/ldPingMc"
+
                         android:layout_width="20dp"
+
                         android:layout_height="20dp"
+
                         android:layout_gravity="top|end"
+
                         android:layout_marginTop="8dp"
+
                         android:layout_marginEnd="10dp"
+
                         android:visibility="gone"/>
+
                 </FrameLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- ========== 音频 ========== -->
-        <TextView
+        <View
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="音频"
-            android:textColor="@color/secondary_light_blue"
-            android:textSize="13sp"
-            android:layout_marginStart="4dp"
-            android:layout_marginBottom="8dp"/>
+            android:layout_height="1dp"
+            android:background="#3A3A3A"
+            android:layout_marginTop="12dp"
+            android:layout_marginBottom="12dp"/>
 
-        <!-- 每日歌曲 -->
+        <!-- 每日歌曲（主设置） -->
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -433,7 +562,7 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- Shizuku 目录访问（位于每日歌曲下方；默认关闭，需手动开启） -->
+        <!-- Shizuku 目录访问（默认关闭，Android 11 以下需手动开启） -->
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -471,17 +600,7 @@
                     android:textSize="12sp" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
-
-        <!-- ========== 维护 ========== -->
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="维护"
-            android:textColor="@color/secondary_light_blue"
-            android:textSize="13sp"
-            android:layout_marginStart="4dp"
-            android:layout_marginBottom="8dp"/>
-
+        <!-- 缓存与维护 -->
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -499,12 +618,21 @@
                 android:padding="12dp">
 
                 <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="缓存与维护"
+                    android:textColor="@android:color/white"
+                    android:textSize="15sp"
+                    android:textStyle="bold"/>
+
+                <TextView
                     android:id="@+id/tvCacheInfo"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="清理缓存不会影响登录状态"
                     android:textColor="#B0FFFFFF"
-                    android:textSize="12sp"/>
+                    android:textSize="12sp"
+                    android:layout_marginTop="6dp"/>
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -529,34 +657,10 @@
                         android:text="重新安装音乐资源"
                         android:textSize="13sp"/>
                 </LinearLayout>
-
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="1dp"
-                    android:background="#3A3A3A"
-                    android:layout_marginVertical="12dp"/>
-
-                <Button
-                    android:id="@+id/btnExportLog"
-                    android:layout_width="match_parent"
-                    android:layout_height="48dp"
-                    android:text="导出日志"
-                    android:textColor="@android:color/black"
-                    app:backgroundTint="@color/primary_light_blue"
-                    android:textSize="16sp"/>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- ========== 扩展 ========== -->
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="扩展"
-            android:textColor="@color/secondary_light_blue"
-            android:textSize="13sp"
-            android:layout_marginStart="4dp"
-            android:layout_marginBottom="8dp"/>
-
+        <!-- 扩展模式开关 -->
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -598,20 +702,16 @@
             android:text="进入扩展设置"
             android:textColor="@android:color/black"
             android:backgroundTint="@color/primary_light_blue"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="16dp"
             android:visibility="gone"
             android:textSize="16sp"/>
 
-        <!-- ========== 关于 ========== -->
-        <TextView
+        <View
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="关于"
-            android:textColor="@color/secondary_light_blue"
-            android:textSize="13sp"
-            android:layout_marginStart="4dp"
+            android:layout_height="1dp"
+            android:background="#3A3A3A"
             android:layout_marginTop="16dp"
-            android:layout_marginBottom="8dp"/>
+            android:layout_marginBottom="12dp"/>
 
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
@@ -625,26 +725,99 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
                 android:padding="12dp">
+
+                <ImageView
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:src="@drawable/ic_export"
+                    android:tint="@color/primary_light_blue"
+                    android:contentDescription="导出"/>
+
+                <Button
+                    android:id="@+id/btnExportLog"
+                    android:layout_width="0dp"
+                    android:layout_height="48dp"
+                    android:layout_weight="1"
+                    android:text="导出日志"
+                    android:textColor="@android:color/black"
+                    app:backgroundTint="@color/primary_light_blue"
+                    android:layout_marginStart="12dp"
+                    android:textSize="16sp"/>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            app:cardBackgroundColor="#2A2A2A"
+            app:cardCornerRadius="12dp"
+            app:cardElevation="0dp"
+            app:strokeWidth="1dp"
+            app:strokeColor="#3A3A3A"
+            android:layout_marginTop="12dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:padding="12dp">
+
+                <ImageView
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:src="@drawable/ic_info"
+                    android:tint="@color/primary_light_blue"
+                    android:contentDescription="错误代码"/>
 
                 <Button
                     android:id="@+id/btnErrorCodes"
-                    android:layout_width="match_parent"
-                    android:layout_height="48dp"
+                    android:layout_width="0dp"
+                    android:layout_height="56dp"
+                    android:layout_weight="1"
                     android:text="ERROR 错误代码"
                     android:textColor="@android:color/black"
                     android:backgroundTint="@color/primary_light_blue"
+                    android:layout_marginStart="12dp"
                     android:textSize="16sp"/>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            app:cardBackgroundColor="#2A2A2A"
+            app:cardCornerRadius="12dp"
+            app:cardElevation="0dp"
+            app:strokeWidth="1dp"
+            app:strokeColor="#3A3A3A"
+            android:layout_marginTop="12dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:padding="12dp">
+
+                <ImageView
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:src="@drawable/ic_about"
+                    android:tint="@color/primary_light_blue"
+                    android:contentDescription="关于软件"/>
 
                 <Button
                     android:id="@+id/btnAbout"
-                    android:layout_width="match_parent"
-                    android:layout_height="48dp"
-                    android:layout_marginTop="8dp"
+                    android:layout_width="0dp"
+                    android:layout_height="56dp"
+                    android:layout_weight="1"
                     android:text="关于软件"
                     android:textColor="@android:color/black"
                     android:backgroundTint="@color/primary_light_blue"
+                    android:layout_marginStart="12dp"
                     android:textSize="16sp"/>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
