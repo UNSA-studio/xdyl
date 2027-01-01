@@ -191,6 +191,7 @@ object ChatPage {
         container.setBackgroundColor(SURFACE)
 
         // 顶部：标题 + 新建按钮（MD 风格）
+        val headerWrap = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         val header = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -226,7 +227,9 @@ object ChatPage {
             setOnClickListener { showNewChatDialog(activity, container) }
         }
         header.addView(btnNew)
-        container.addView(header)
+        headerWrap.addView(header)
+        headerWrap.addView(compatBar(activity))
+        container.addView(headerWrap)
 
         val peers = ChatStore.loadIndex(activity)
         if (peers.isEmpty()) {
@@ -239,6 +242,56 @@ object ChatPage {
             container.addView(peerCard(activity, peer))
         }
         startConversationAutoRefresh()
+    }
+
+    /** 「更好的兼容性」全局开关（账号级设置）+ 圆圈问号帮助按钮。 */
+    private fun compatBar(activity: AppCompatActivity): View {
+        val prefs = activity.getSharedPreferences("xdyl_settings", Context.MODE_PRIVATE)
+        val row = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(activity, 16), 0, dp(activity, 8), dp(activity, 4))
+        }
+        row.addView(TextView(activity).apply {
+            text = "更好的兼容性"
+            setTextColor(ON_SURFACE)
+            textSize = 13.5f
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        val sw = com.google.android.material.switchmaterial.SwitchMaterial(activity).apply {
+            isChecked = prefs.getBoolean("chat_compatibility_mode", false)
+            contentDescription = "更好的兼容性"
+            setOnCheckedChangeListener { _, checked ->
+                prefs.edit().putBoolean("chat_compatibility_mode", checked).apply()
+                if (checked) showCompatibilityDialog(activity)
+                Thread {
+                    try {
+                        if (checked) {
+                            val priv = ChatCrypto.exportPrivateKeyPkcs8() ?: return@Thread
+                            val pub = ChatCrypto.exportPublicKeySpki() ?: return@Thread
+                            val blob = ChatKeyBackup.encrypt(priv, "compat:" + android.provider.Settings.Secure.getString(
+                                activity.contentResolver, android.provider.Settings.Secure.ANDROID_ID) + ":" + activity.packageName)
+                            ChatApi.uploadCompatKey(activity, blob, "pbkdf2-sha256:210000:aes256-gcm",
+                                ChatCrypto.currentAlgorithm(),
+                                android.util.Base64.encodeToString(pub, android.util.Base64.NO_WRAP))
+                        } else {
+                            ChatApi.deleteCompatKey(activity)
+                        }
+                    } catch (e: Exception) { LogManager.w("[CHAT] 兼容性开关同步失败: ${e.message}") }
+                }.start()
+            }
+        }
+        row.addView(sw)
+        row.addView(ImageButton(activity).apply {
+            setImageResource(R.drawable.ic_help_circle)
+            background = circleRipple(activity, Color.TRANSPARENT)
+            imageTintList = android.content.res.ColorStateList.valueOf(PRIMARY)
+            setPadding(dp(activity, 10), dp(activity, 10), dp(activity, 10), dp(activity, 10))
+            layoutParams = LinearLayout.LayoutParams(dp(activity, 40), dp(activity, 40))
+            contentDescription = "更多消息"
+            setOnClickListener { showCompatibilityDialog(activity) }
+        })
+        return row
     }
 
     private fun refreshConversationList(container: LinearLayout) {
@@ -516,52 +569,6 @@ object ChatPage {
             setBackgroundColor(OUTLINE)
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 1))
         })
-        // 「更好的兼容性」开关（默认关闭，自愿开启）
-        val prefsCompat = activity.getSharedPreferences("xdyl_settings", Context.MODE_PRIVATE)
-        val compatRow = LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(activity, 16), dp(activity, 6), dp(activity, 12), dp(activity, 6))
-        }
-        compatRow.addView(TextView(activity).apply {
-            text = "更好的兼容性"
-            setTextColor(ON_SURFACE)
-            textSize = 13.5f
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        })
-        val swCompat = com.google.android.material.switchmaterial.SwitchMaterial(activity).apply {
-            isChecked = prefsCompat.getBoolean("chat_compatibility_mode", false)
-            contentDescription = "更好的兼容性"
-            setOnCheckedChangeListener { _, checked ->
-                prefsCompat.edit().putBoolean("chat_compatibility_mode", checked).apply()
-                if (checked) showCompatibilityDialog(activity)
-                Thread {
-                    try {
-                        if (checked) {
-                            val priv = ChatCrypto.exportPrivateKeyPkcs8() ?: return@Thread
-                            val pub = ChatCrypto.exportPublicKeySpki() ?: return@Thread
-                            val blob = ChatKeyBackup.encrypt(priv, "compat:" + android.provider.Settings.Secure.getString(
-                                activity.contentResolver, android.provider.Settings.Secure.ANDROID_ID) + ":" + activity.packageName)
-                            ChatApi.uploadCompatKey(activity, blob, "pbkdf2-sha256:210000:aes256-gcm",
-                                ChatCrypto.currentAlgorithm(),
-                                android.util.Base64.encodeToString(pub, android.util.Base64.NO_WRAP))
-                        } else {
-                            ChatApi.deleteCompatKey(activity)
-                        }
-                    } catch (e: Exception) { LogManager.w("[CHAT] 兼容性开关同步失败: ${e.message}") }
-                }.start()
-            }
-        }
-        compatRow.addView(swCompat)
-        compatRow.addView(TextView(activity).apply {
-            text = "更多消息"
-            setTextColor(PRIMARY)
-            textSize = 12.5f
-            setPadding(dp(activity, 10), dp(activity, 6), dp(activity, 4), dp(activity, 6))
-            isClickable = true
-            setOnClickListener { showCompatibilityDialog(activity) }
-        })
-        root.addView(compatRow)
 
         // ---- 消息区 ----
         val scroll = ScrollView(activity).apply {
