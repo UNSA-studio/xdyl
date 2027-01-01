@@ -499,8 +499,14 @@ object ChatPage {
             imageTintList = android.content.res.ColorStateList.valueOf(ON_SURFACE_VARIANT)
             setPadding(dp(activity, 12), dp(activity, 12), dp(activity, 12), dp(activity, 12))
             layoutParams = LinearLayout.LayoutParams(dp(activity, 48), dp(activity, 48))
-            contentDescription = "更多消息"
-            setOnClickListener { showCompatibilityDialog(activity) }
+            contentDescription = "信息"
+            setOnClickListener {
+                AppDialogs.tip(
+                    activity,
+                    "会话信息",
+                    "对端：$peerKey\n昵称：$nickname\n服务：${ChatApi.serverBase(activity)}"
+                )
+            }
         }
         top.addView(btnMore)
         root.addView(top)
@@ -547,6 +553,14 @@ object ChatPage {
             }
         }
         compatRow.addView(swCompat)
+        compatRow.addView(TextView(activity).apply {
+            text = "更多消息"
+            setTextColor(PRIMARY)
+            textSize = 12.5f
+            setPadding(dp(activity, 10), dp(activity, 6), dp(activity, 4), dp(activity, 6))
+            isClickable = true
+            setOnClickListener { showCompatibilityDialog(activity) }
+        })
         root.addView(compatRow)
 
         // ---- 消息区 ----
