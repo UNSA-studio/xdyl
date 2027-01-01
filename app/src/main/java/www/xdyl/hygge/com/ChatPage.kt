@@ -452,6 +452,10 @@ object ChatPage {
                     AppDialogs.tip(activity, "玩家名无效", "请输入对方的 username（如 OvalXD_chen）")
                     return@setPositiveButton
                 }
+                if (isSelf(key, meName(activity))) {
+                    AppDialogs.tip(activity, "无法发送", "无法给自己发送消息")
+                    return@setPositiveButton
+                }
                 val manual = etName.text.toString().trim()
                 ChatStore.setPeerNickname(activity, key, manual.ifBlank { key })
                 openChat(activity, key, manual.ifBlank { key })
@@ -478,6 +482,9 @@ object ChatPage {
         val prefs = activity.getSharedPreferences("xdyl_settings", Context.MODE_PRIVATE)
         return prefs.getString("my_player_name", "") ?: ""
     }
+    /** 对端是不是自己（username 大小写不敏感）。 */
+    private fun isSelf(peerKey: String, myName: String): Boolean =
+        myName.isNotBlank() && peerKey.trim().equals(myName.trim(), ignoreCase = true)
 
     private fun token(activity: AppCompatActivity): String =
         try { SessionStore(activity).accessToken } catch (e: Exception) { "" }
@@ -503,6 +510,10 @@ object ChatPage {
     fun openChat(activity: AppCompatActivity, peerKey: String, nickname: String) {
         val owner = ChatIdentity.current(activity) ?: run {
             AppDialogs.tip(activity, "请先登录", "请先登录并在「我的」页刷新资料后重试")
+            return
+        }
+        if (isSelf(peerKey, meName(activity))) {
+            AppDialogs.tip(activity, "无法发送", "无法给自己发送消息")
             return
         }
         activeDialog?.dismiss()
@@ -725,6 +736,10 @@ object ChatPage {
                 AppDialogs.tip(activity, "未获取到玩家名", "请先在「我的」页刷新资料后重试")
                 return
             }
+            if (isSelf(peerKey, myName)) {
+                AppDialogs.tip(activity, "无法发送", "无法给自己发送消息")
+                return
+            }
             if (!ChatApi.isConfigured(activity)) {
                 AppDialogs.tip(activity, "私聊服务器未配置", "请到「扩展设置」里填写私聊服务器地址")
                 return
@@ -767,7 +782,7 @@ object ChatPage {
                 activity.runOnUiThread { if (ChatIdentity.isCurrent(activity, owner)) render() }
                 if (!ok) {
                     val tip = when {
-                        peerKey == myName || err == "INVALID_REQUEST" -> "不能给自己发消息"
+                        isSelf(peerKey, myName) -> "无法给自己发送消息"
                         err == "USER_NOT_FOUND" || err == "recipient not found" ->
                             "对方还没有上传公钥：让对方装新版并打开一次私聊页"
                         err == "NETWORK" -> "网络不通（ECH 与备用通道都失败了）"
@@ -980,6 +995,10 @@ object ChatPage {
             AppDialogs.tip(activity, "未获取到玩家名", "请先在「我的」页刷新资料后重试")
             return
         }
+        if (isSelf(peerKey, myName)) {
+            AppDialogs.tip(activity, "无法发送", "无法给自己发送消息")
+            return
+        }
         // 先回到 pending，界面立刻能看到转圈
         ChatStore.updateMessageState(activity, peerKey, m.id, "pending", owner)
         renderChatList()
@@ -1004,7 +1023,7 @@ object ChatPage {
                 ChatStore.updateMessageState(activity, peerKey, m.id, if (ok) "sent" else "failed", owner)
                 if (!ok) {
                     val tip = when {
-                        err == "INVALID_REQUEST" -> "不能给自己发消息"
+                        isSelf(peerKey, myName) || err == "INVALID_REQUEST" -> "无法给自己发送消息"
                         err == "USER_NOT_FOUND" || err == "recipient not found" ->
                             "对方还没有上传公钥：让对方装新版并打开一次私聊页"
                         err == "NETWORK" -> "网络不通（ECH 与备用通道都失败了）"
