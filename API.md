@@ -57,9 +57,9 @@ QQ 登录轮询，返回 token
 | 方法 | 路径 | 说明 | 状态 |
 |---|---|---|---|
 | GET | `/user/profile` | 当前用户资料 | ✅ 已用 |
-| POST | `/user/avatar` | 更新头像 | ✅ 已用 |
-| POST | `/user/change-username` | 改昵称 | ✅ 已用 |
-| POST | `/user/password` | 改密码 | ✅ 已用 |
+| POST | `/user/avatar` | 更新头像（**multipart**，文件字段名 `avatar`；不是先 /upload/image 再传文件名） | ✅ 已用 |
+| POST | `/user/change-username` | 改昵称 `{new_username, password}`（或 `{new_username, code}`） | ✅ 已用 |
+| PUT | `/user/password` | 改密码 `{old_password, new_password}`（POST 已不支持） | ✅ 已用 |
 | POST | `/user/bind-qq` | 绑定 QQ | ✅ 已用 |
 | GET | `/user/items` | 我的物品 | ✅ 已用 |
 | GET | `/user/game-bindings` | 游戏账号绑定列表 | ✅ 已用 |
@@ -153,17 +153,31 @@ QQ 登录轮询，返回 token
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/shop/items` | 商品列表（含 `price`） |
-| POST | `/shop/buy` | 购买 `{item_id, quantity}` |
+| POST | `/shop/buy` | 购买 `{item_id}` |
 | GET | `/redeem/rate` | 兑换比例 |
-| POST | `/redeem/game-coins` | 兑换游戏币 `{amount}` |
+| POST | `/redeem/game-coins` | 兑换游戏币 `{coins}` |
 
 ---
 
-## 七、市场行情
+## 七、市场行情（StarCore，v2.2.4 辅助客户端变更）
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/market/preview` | 行情列表（118 个物品，含买价/涨跌） |
+| GET | `/game/market` | 市场行情（需登录）。返回 `{trading, stocks[], shop:{items[]}, shop_error}`；404/503 时回退 `/market/preview` |
+| GET | `/market/preview` | 旧 Nascraft 行情（118 个物品，含买价/涨跌），仅在 `/game/market` 不可用时回退 |
+
+### GET /game/market 字段
+```
+{
+  "trading": false,
+  "stocks": [ { "name", "last_price", "day_open", "change_bps", "volume_today" } ],
+  "shop": { "items": [ { "key", "name", "material", "category", "category_name",
+                          "mid", "ask", "bid", "stock", "target_stock",
+                          "support", "resistance", "volume_today", "change_bps", "spread_bp" } ] },
+  "shop_error": ""
+}
+```
+金额单位：分（1 星 = 100 分）；`change_bps` 万分比，`spread_bp` 价差基点。股票/物价交易走游戏内 `/stock`、`/shop`。
 
 ---
 
@@ -172,10 +186,11 @@ QQ 登录轮询，返回 token
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/polls` | 投票列表 |
-| POST | `/polls/{id}` | 投票 |
+| POST | `/polls/{pollId}/vote` | 投票 `{option_id}`（旧 `POST /polls/{id}` + `{option}` 已失效） |
 | GET | `/seasons` | 周目列表 |
 | GET | `/suggestions` | 意见箱列表 |
-| POST | `/suggestions` | 提交意见 |
+| POST | `/suggestions` | 提交意见 `{content}` |
+| DELETE | `/suggestions/{id}` | 删除自己的意见 |
 
 ---
 
@@ -200,7 +215,7 @@ QQ 登录轮询，返回 token
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/notifications?limit=5` | 通知列表 |
-| POST | `/notifications/read` | 标记已读 |
+| POST | `/notifications/read` | 标记已读 `{all:true}` 或 `{notification_id}` |
 | GET | `/memorials` | 纪念堂（公开） |
 | GET | `/server/players` | 在线玩家（`count` + `players[{name,username,avatar}]`） |
 

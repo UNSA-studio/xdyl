@@ -610,29 +610,160 @@ object FeatureDialogs {
     }
 
     /** 市场行情（页面） /market/preview */
-    fun renderMarketPage(activity: AppCompatActivity, container: LinearLayout) =
-        renderPage(activity, container, "市场行情", "/market/preview") { o ->
-            val name = firstNonBlank(o, "name", "item_name", "id") ?: "物品"
-            val buy = o.optDouble("buy", 0.0)
-            val change = o.optDouble("change", 0.0)
-            val arrow = if (change > 0) "↑" else if (change < 0) "↓" else "—"
-            val sub = "买价 " + String.format(java.util.Locale.US, "%.3f", buy) +
-                    " · " + arrow + " " + String.format(java.util.Locale.US, "%.2f", kotlin.math.abs(change)) + "%"
-            Triple(name, sub, null)
+    fun renderMarketPage(activity: AppCompatActivity, container: LinearLayout) {
+        container.removeAllViews()
+        val listCol = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        val head = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(0, dp(activity, 4), 0, dp(activity, 12))
+        }
+        head.addView(textView(activity, "市场行情", 18f, 0xFFA0C4FF.toInt(), bold = true).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        val refresh = MaterialButton(activity).apply {
+            text = "刷新"
+            textSize = 12f
+            minWidth = 0
+            setTextColor(0xFF10131A.toInt())
+            setBackgroundColor(0xFFA0C4FF.toInt())
+            setPadding(dp(activity, 16), 0, dp(activity, 16), 0)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(activity, 36)
+            )
+        }
+        head.addView(refresh)
+        container.addView(head)
+        container.addView(listCol)
+
+        fun fmtCents(v: Long): String = String.format(java.util.Locale.US, "%.2f", v / 100.0)
+
+        fun renderOld(arr: JSONArray?) {
+            if (arr == null || arr.length() == 0) {
+                listCol.addView(textView(activity, "暂无行情数据", 13f, 0xFF9AA0A6.toInt()))
+                return
+            }
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val name = firstNonBlank(o, "name", "item_name", "id") ?: "物品"
+                val buy = o.optDouble("buy", 0.0)
+                val change = o.optDouble("change", 0.0)
+                val arrow = if (change > 0) "↑" else if (change < 0) "↓" else "—"
+                val sub = "买价 " + String.format(java.util.Locale.US, "%.3f", buy) +
+                        " · " + arrow + " " + String.format(java.util.Locale.US, "%.2f", kotlin.math.abs(change)) + "%"
+                listCol.addView(makeCard(activity, name, sub, null))
+            }
         }
 
-    /** 投票（页面 + 投票按钮） /polls */
+        fun renderNew(market: JSONObject) {
+            val data = market.optJSONObject("data") ?: market
+            val trading = data.optBoolean("trading", false)
+            // 股票
+            val stocks = data.optJSONArray("stocks")
+            listCol.addView(textView(activity, "📈 股票行情", 15f, 0xFFA0C4FF.toInt(), bold = true))
+            if (stocks == null || stocks.length() == 0) {
+                listCol.addView(textView(activity, "还没有公司上市", 13f, 0xFF9AA0A6.toInt()))
+            } else {
+                for (i in 0 until stocks.length()) {
+                    val o = stocks.optJSONObject(i) ?: continue
+                    val nm = o.optString("name", "公司")
+                    val last = o.optLong("last_price", 0L)
+                    val open = o.optLong("day_open", 0L)
+                    val bps = o.optLong("change_bps", 0L)
+                    val vol = o.optLong("volume_today", 0L)
+                    val pct = String.format(java.util.Locale.US, "%.2f", bps / 100.0)
+                    val sub = "现价 ${fmtCents(last)} · 今开 ${fmtCents(open)} · ${if (bps >= 0) "+" else ""}$pct% · 量 $vol"
+                    listCol.addView(makeCard(activity, nm, sub, null))
+                }
+            }
+            // 物价市场
+            listCol.addView(textView(activity, "🛒 物价市场", 15f, 0xFFA0C4FF.toInt(), bold = true).apply {
+                setPadding(0, dp(activity, 8), 0, 0)
+            })
+            val shopError = data.optString("shop_error", "")
+            val shopObj = data.optJSONObject("shop")
+            val shopArr = shopObj?.optJSONArray("items") ?: data.optJSONArray("items")
+            if (shopError.isNotBlank()) {
+                listCol.addView(textView(activity, "物价行情暂不可用：$shopError", 13f, 0xFFE57373.toInt()))
+            } else if (shopArr == null || shopArr.length() == 0) {
+                listCol.addView(textView(activity, "暂无可交易物品", 13f, 0xFF9AA0A6.toInt()))
+            } else {
+                for (i in 0 until shopArr.length()) {
+                    val o = shopArr.optJSONObject(i) ?: continue
+                    val nm = o.optString("name", "物品")
+                    val ask = o.optLong("ask", 0L)
+                    val bid = o.optLong("bid", 0L)
+                    val stock = o.optLong("stock", 0L)
+                    val bps = o.optLong("change_bps", 0L)
+                    val pct = String.format(java.util.Locale.US, "%.2f", bps / 100.0)
+                    val sub = "买入 ${fmtCents(ask)} · 卖出 ${fmtCents(bid)} · 库存 $stock · ${if (bps >= 0) "+" else ""}$pct%"
+                    listCol.addView(makeCard(activity, nm, sub, null))
+                }
+            }
+            if (!trading) {
+                listCol.addView(textView(activity, "🔒 行情预览版：交易通道上线后开放下单", 12f, 0xFF9AA0A6.toInt()))
+            }
+        }
+
+        fun doLoad() {
+            removeAllViewsFaded(listCol)
+            listCol.addView(loadingRow(activity))
+            activity.lifecycleScope.launch {
+                try {
+                    val market = withContext(Dispatchers.IO) {
+                        LoadingOverlay.quiet {
+                            try {
+                                api.get("/game/market")
+                            } catch (e: Exception) {
+                                // 404/503 回退旧市场
+                                val code = (e as? ApiClient.ApiException)?.code ?: 0
+                                if (code == 404 || code == 503) api.get("/market/preview", requiresAuth = false) else throw e
+                            }
+                        }
+                    }
+                    removeAllViewsFaded(listCol)
+                    val data = market.opt("data")
+                    if (data is JSONObject && (data.has("stocks") || data.has("shop") || data.has("items"))) {
+                        renderNew(market)
+                    } else {
+                        renderOld(toArray(market))
+                    }
+                } catch (e: Exception) {
+                    removeAllViewsFaded(listCol)
+                    handleError(activity, e)
+                    listCol.addView(textView(activity, "加载失败：" + e.message, 13f, 0xFFE57373.toInt()))
+                }
+            }
+        }
+        refresh.setOnClickListener { doLoad() }
+        doLoad()
+    }
+
+    /** 投票（页面 + 投票按钮） /polls + POST /polls/{id}/vote {option_id} */
     fun renderPollsPage(activity: AppCompatActivity, container: LinearLayout) =
         renderPage(activity, container, "投票", "/polls", actionText = "投票") { o ->
             val id = o.optInt("id", -1)
+            val opts = o.optJSONArray("options")
             Triple(itemTitle(o), itemSubtitle(o), {
-                listDialog(
-                    activity, "投票：" + itemTitle(o),
-                    listOf(
-                        Triple("赞成", "", { postJsonThen(activity, "/polls/$id", JSONObject().put("option", "yes"), "投票", null) }),
-                        Triple("反对", "", { postJsonThen(activity, "/polls/$id", JSONObject().put("option", "no"), "投票", null) })
-                    )
-                )
+                val choices = ArrayList<Triple<String, String, () -> Unit>>()
+                if (opts != null) {
+                    for (i in 0 until opts.length()) {
+                        val it = opts.optJSONObject(i) ?: continue
+                        val oid = it.optInt("id", -1)
+                        val nm = it.optString("name", "选项 ${i + 1}")
+                        val votes = it.optInt("votes", 0)
+                        if (oid > 0) {
+                            choices.add(Triple(nm, "$votes 票", {
+                                postJsonThen(activity, "/polls/$id/vote", JSONObject().put("option_id", oid), "投票", null)
+                            }))
+                        }
+                    }
+                }
+                if (choices.isEmpty()) {
+                    choices.add(Triple("赞成", "", { postJsonThen(activity, "/polls/$id/vote", JSONObject().put("option_id", 1), "投票", null) }))
+                    choices.add(Triple("反对", "", { postJsonThen(activity, "/polls/$id/vote", JSONObject().put("option_id", 2), "投票", null) }))
+                }
+                listDialog(activity, "投票：" + itemTitle(o), choices)
             })
         }
 
@@ -1163,16 +1294,47 @@ object FeatureDialogs {
             )
         }
 
-    /** 爱发电（页面 + 领取按钮） */
+    /** 爱发电（页面 + 领取按钮）：POST /afdian/status {out_trade_no}、POST /afdian/claim {out_trade_no} */
     fun renderAfdianPage(activity: AppCompatActivity, container: LinearLayout) {
         container.removeAllViews()
         container.addView(textView(activity, "爱发电", 18f, 0xFFA0C4FF.toInt(), bold = true).apply {
             setPadding(0, dp(activity, 4), 0, dp(activity, 10))
         })
+        val etOrder = EditText(activity).apply {
+            hint = "爱发电订单号（out_trade_no）"
+            setTextColor(0xFFEDEDED.toInt())
+            setHintTextColor(0xFF6B6B6B.toInt())
+            setSingleLine(true)
+        }
+        container.addView(etOrder)
         val tv = textView(activity, "", 13f, 0xFF9AA0A6.toInt())
-        val afLoading = loadingRow(activity)
-        container.addView(afLoading)
         container.addView(tv)
+        container.addView(MaterialButton(activity).apply {
+            text = "查询订单状态"
+            textSize = 13f
+            minWidth = 0
+            setTextColor(0xFF10131A.toInt())
+            setBackgroundColor(0xFFA0C4FF.toInt())
+            setPadding(dp(activity, 18), 0, dp(activity, 18), 0)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(activity, 40)
+            ).apply { topMargin = dp(activity, 10) }
+            setOnClickListener {
+                val no = etOrder.text.toString().trim()
+                if (no.isEmpty()) { Toast.makeText(activity, "请输入订单号", Toast.LENGTH_SHORT).show(); return@setOnClickListener }
+                activity.lifecycleScope.launch {
+                    try {
+                        val root = withContext(Dispatchers.IO) {
+                            LoadingOverlay.quiet { api.request("POST", "/afdian/status", JSONObject().put("out_trade_no", no)) }
+                        }
+                        LogManager.log("[PAGE] /afdian/status => " + root.toString().take(300))
+                        tv.text = friendly(root, "已加载")
+                    } catch (e: Exception) {
+                        tv.text = "查询失败：" + e.message
+                    }
+                }
+            }
+        })
         container.addView(MaterialButton(activity).apply {
             text = "领取赞助奖励"
             textSize = 13f
@@ -1184,24 +1346,12 @@ object FeatureDialogs {
                 ViewGroup.LayoutParams.WRAP_CONTENT, dp(activity, 40)
             ).apply { topMargin = dp(activity, 10) }
             setOnClickListener {
-                postJsonThen(activity, "/afdian/claim", JSONObject(), "领取赞助奖励", null)
+                val no = etOrder.text.toString().trim()
+                if (no.isEmpty()) { Toast.makeText(activity, "请输入订单号", Toast.LENGTH_SHORT).show(); return@setOnClickListener }
+                postJsonThen(activity, "/afdian/claim", JSONObject().put("out_trade_no", no), "领取赞助奖励", null)
             }
         })
-        activity.lifecycleScope.launch {
-            try {
-                val root = withContext(Dispatchers.IO) {
-                    LoadingOverlay.quiet { api.request("POST", "/afdian/status", JSONObject()) }
-                }
-                LogManager.log("[PAGE] /afdian/status => " + root.toString().take(300))
-                tv.text = friendly(root, "已加载")
-                afLoading.visibility = ViewGroup.GONE
-            } catch (e: Exception) {
-                afLoading.visibility = ViewGroup.GONE
-                tv.text = "加载失败：" + e.message
-            }
-        }
     }
-
     /** 密码找回（弹窗：邮箱 → 验证码 → 新密码） */
     fun showPasswordReset(activity: AppCompatActivity) {
         val col = LinearLayout(activity).apply {
@@ -1497,7 +1647,7 @@ object FeatureDialogs {
     private fun wearTitle(activity: AppCompatActivity, id: Int, name: String) {
         activity.lifecycleScope.launch {
             try {
-                val body = JSONObject().put("title_id", id)
+                val body = JSONObject().put("title", name)
                 val r = LoadingOverlay.quiet { api.request("POST", "/titles/wear", body) }
                 Toast.makeText(activity, "已佩戴：$name（" + friendly(r, "成功") + "）", Toast.LENGTH_LONG).show()
             } catch (e: Exception) {
@@ -1509,7 +1659,7 @@ object FeatureDialogs {
     private fun buyTitle(activity: AppCompatActivity, id: Int, name: String) {
         activity.lifecycleScope.launch {
             try {
-                val body = JSONObject().put("title_id", id)
+                val body = JSONObject().put("title", name)
                 val r = LoadingOverlay.quiet { api.request("POST", "/titles/buy", body) }
                 Toast.makeText(activity, "购买：$name（" + friendly(r, "成功") + "）", Toast.LENGTH_LONG).show()
             } catch (e: Exception) {
@@ -1519,28 +1669,48 @@ object FeatureDialogs {
     }
 
     private fun changeUsername(activity: AppCompatActivity) {
+        val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         val et = EditText(activity).apply { hint = "新的用户名" }
+        val etPw = EditText(activity).apply { hint = "登录密码（验证身份）" }
+        col.addView(et)
+        col.addView(etPw)
         MaterialAlertDialogBuilder(activity, R.style.DialogAnimation)
             .setTitle("修改用户名")
-            .setView(et)
+            .setView(col)
             .setPositiveButton("提交") { _, _ ->
                 val name = et.text.toString().trim()
                 if (name.isEmpty()) return@setPositiveButton
-                postJson(activity, "/user/change-username", JSONObject().put("username", name), "用户名")
+                val body = JSONObject().put("new_username", name)
+                val pw = etPw.text.toString().trim()
+                if (pw.isNotEmpty()) body.put("password", pw)
+                postJson(activity, "/user/change-username", body, "用户名")
             }
             .setNegativeButton("取消", null)
             .show()
     }
 
     private fun changePassword(activity: AppCompatActivity) {
-        val et = EditText(activity).apply { hint = "新的密码" }
+        val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        val etOld = EditText(activity).apply { hint = "当前密码" }
+        val etNew = EditText(activity).apply { hint = "新密码" }
+        col.addView(etOld)
+        col.addView(etNew)
         MaterialAlertDialogBuilder(activity, R.style.DialogAnimation)
             .setTitle("修改密码")
-            .setView(et)
+            .setView(col)
             .setPositiveButton("提交") { _, _ ->
-                val pwd = et.text.toString().trim()
+                val oldPwd = etOld.text.toString().trim()
+                val pwd = etNew.text.toString().trim()
                 if (pwd.isEmpty()) return@setPositiveButton
-                postJson(activity, "/user/password", JSONObject().put("password", pwd), "密码")
+                activity.lifecycleScope.launch {
+                    try {
+                        val body = JSONObject().put("old_password", oldPwd).put("new_password", pwd)
+                        withContext(Dispatchers.IO) { LoadingOverlay.quiet { api.request("PUT", "/user/password", body) } }
+                        Toast.makeText(activity, "密码修改成功", Toast.LENGTH_LONG).show()
+                    } catch (e: Exception) {
+                        Toast.makeText(activity, "修改失败：" + (e.message ?: ""), Toast.LENGTH_LONG).show()
+                    }
+                }
             }
             .setNegativeButton("取消", null)
             .show()
@@ -1550,14 +1720,14 @@ object FeatureDialogs {
     fun buyShopItem(activity: AppCompatActivity, itemId: Int, itemName: String) {
         postJson(
             activity, "/shop/buy",
-            JSONObject().put("item_id", itemId).put("quantity", 1),
+            JSONObject().put("item_id", itemId),
             "购买 $itemName"
         )
     }
 
     /** 兑换游戏币 /redeem/game-coins */
     fun redeemGameCoins(activity: AppCompatActivity, amount: Int) {
-        postJson(activity, "/redeem/game-coins", JSONObject().put("amount", amount), "兑换游戏币")
+        postJson(activity, "/redeem/game-coins", JSONObject().put("coins", amount), "兑换游戏币")
     }
 
     /** 发布帖子：POST /forum/post {title, content, category_id...} */
@@ -1735,7 +1905,7 @@ object FeatureDialogs {
     /** 通知标记已读 /notifications/read */
     fun markNotificationsRead(activity: AppCompatActivity, id: Int? = null) {
         val body = JSONObject()
-        if (id != null) body.put("notification_id", id)
+        if (id != null) body.put("notification_id", id) else body.put("all", true)
         postJson(activity, "/notifications/read", body, "通知已读")
     }
 

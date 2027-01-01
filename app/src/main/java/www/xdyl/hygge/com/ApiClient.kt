@@ -253,6 +253,62 @@ class ApiClient(private val session: SessionStore) {
         }
     }
 
+    // ==================== 辅助客户端（ModUpdater2 v2.2.4）同步的端点 ====================
+    /** 解除 QQ 绑定（POST /user/unbind-qq） */
+    suspend fun unbindQQ(): JSONObject = request("POST", "/user/unbind-qq", JSONObject())
+    /** 未读通知数（GET /notifications/unread → {count}） */
+    suspend fun notificationsUnread(): JSONObject = request("GET", "/notifications/unread")
+    /** 我的表情（GET /user/emojis） */
+    suspend fun userEmojis(): JSONObject = request("GET", "/user/emojis")
+    /** 游戏在线状态（GET /game/ping） */
+    suspend fun gamePing(): JSONObject = request("GET", "/game/ping", requiresAuth = false)
+    /** 游戏内玩家资料（GET /game/player/{name}） */
+    suspend fun gamePlayer(name: String): JSONObject =
+        request("GET", "/game/player/" + android.net.Uri.encode(name))
+    /** 游戏角色绑定：获取验证码（POST /gamebind/code） */
+    suspend fun gameBindCode(): JSONObject = request("POST", "/gamebind/code", JSONObject())
+    /** 游戏角色绑定状态（GET /gamebind/status） */
+    suspend fun gameBindStatus(): JSONObject = request("GET", "/gamebind/status")
+    /** 模组列表（GET /mods/list） */
+    suspend fun modsList(): JSONObject = request("GET", "/mods/list")
+    /** 最新版本信息（GET /update/latest） */
+    suspend fun updateLatest(): JSONObject = request("GET", "/update/latest", requiresAuth = false)
+    /** 整合包直链（GET /update/pack-links） */
+    suspend fun updatePackLinks(): JSONObject = request("GET", "/update/pack-links", requiresAuth = false)
+    /** 下单（POST /pay/create {item_id}） */
+    suspend fun payCreate(itemId: String): JSONObject =
+        request("POST", "/pay/create", JSONObject().put("item_id", itemId))
+    /** 订单状态（GET /pay/status?order_no=...） */
+    suspend fun payStatus(orderNo: String): JSONObject =
+        request("GET", "/pay/status?order_no=" + android.net.Uri.encode(orderNo))
+    /** 删除意见（DELETE /suggestions/{id}） */
+    suspend fun deleteSuggestion(id: Int): JSONObject = request("DELETE", "/suggestions/$id")
+    /** 上传头像（POST /user/avatar，multipart 字段名 avatar） */
+    suspend fun uploadAvatar(bytes: ByteArray, fileName: String): JSONObject {
+        runCatching { get("/user/profile") }
+        return withContext(Dispatchers.IO) {
+            val body = okhttp3.MultipartBody.Builder()
+                .setType(okhttp3.MultipartBody.FORM)
+                .addFormDataPart(
+                    "avatar", fileName,
+                    bytes.toRequestBody("image/*".toMediaTypeOrNull())
+                )
+                .build()
+            val builder = okhttp3.Request.Builder()
+                .url(BASE + "/user/avatar")
+                .post(body)
+                .header("User-Agent", "NebulaUpdater-Android/1.0")
+            if (session.accessToken.isNotBlank()) {
+                builder.header("Authorization", "Bearer ${session.accessToken}")
+            }
+            client.newCall(builder.build()).execute().use { resp ->
+                val text = resp.body?.string() ?: ""
+                if (!resp.isSuccessful) throw ApiException(resp.code, text.take(300))
+                if (text.isBlank()) JSONObject() else JSONObject(text)
+            }
+        }
+    }
+
     /** 绑定 QQ 到当前登录账号（POST /user/bind-qq {temp_token}） */
     suspend fun bindQQ(tempToken: String): Boolean = withContext(Dispatchers.IO) {
         val body = JSONObject().put("temp_token", tempToken)

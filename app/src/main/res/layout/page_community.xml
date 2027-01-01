@@ -82,6 +82,20 @@
                 android:text="论坛"
                 android:tag="FORUM"
                 android:textColor="@color/primary_light_blue" />
+            <TextView
+                android:id="@+id/chipChat"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:alpha="0.5"
+                android:background="@drawable/bg_tab_pill"
+                android:paddingStart="16dp"
+                android:paddingTop="8dp"
+                android:paddingEnd="16dp"
+                android:paddingBottom="8dp"
+                android:text="私聊"
+                android:textColor="@color/secondary_light_blue" />
+
 
             <TextView
                 android:id="@+id/tabRank"
@@ -287,18 +301,7 @@
                 android:paddingBottom="8dp"
                 android:text="YSM皮肤"
                 android:textColor="@color/secondary_light_blue" />
-        <TextView
-                android:id="@+id/chipChat"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:background="@drawable/bg_tab_pill"
-                android:paddingStart="16dp"
-                android:paddingTop="8dp"
-                android:paddingEnd="16dp"
-                android:paddingBottom="8dp"
-                android:text="私聊"
-                android:textColor="@color/secondary_light_blue" />
+
         </LinearLayout>
     </HorizontalScrollView>
 

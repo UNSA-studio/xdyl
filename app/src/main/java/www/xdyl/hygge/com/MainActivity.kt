@@ -533,21 +533,11 @@ class MainActivity : AppCompatActivity() {
                     val bytes = contentResolver.openInputStream(uri)?.use {
                         MediaLimits.readBounded(it, MediaLimits.MAX_AVATAR_BYTES)
                     } ?: throw RuntimeException("无法读取所选文件")
-                    api.uploadImage(bytes, "avatar_${System.currentTimeMillis()}.jpg")
+                    // 新版：直接 multipart POST /user/avatar（字段名 avatar）
+                    api.uploadAvatar(bytes, "avatar_${System.currentTimeMillis()}.jpg")
                 }
                 LogManager.log("[AVATAR] upload=$up")
-                val data = up.optJSONObject("data")
-                var avatar = data?.optString("url", "") ?: ""
-                if (avatar.isBlank()) avatar = data?.optString("filename", "") ?: ""
-                if (avatar.isBlank()) avatar = up.optString("url", "")
-                if (avatar.isNotBlank()) {
-                    FeatureDialogs.postJson(
-                        this@MainActivity, "/user/avatar",
-                        JSONObject().put("avatar", avatar), "头像"
-                    )
-                } else {
-                    Toast.makeText(this@MainActivity, "上传返回异常：$up", Toast.LENGTH_LONG).show()
-                }
+                Toast.makeText(this@MainActivity, "头像已更新", Toast.LENGTH_SHORT).show()
             } catch (e: Exception) {
                 Toast.makeText(this@MainActivity, "头像上传失败：" + e.message, Toast.LENGTH_LONG).show()
             }
@@ -1369,7 +1359,7 @@ class MainActivity : AppCompatActivity() {
             communityBinding.chipMyItems, communityBinding.chipPlaytime, communityBinding.chipMarket,
             communityBinding.chipPolls, communityBinding.chipSeasons, communityBinding.chipSuggestions,
             communityBinding.chipPvp, communityBinding.chipBindings, communityBinding.chipAfdian,
-            communityBinding.chipYsm
+            communityBinding.chipYsm, communityBinding.chipChat
         ).forEach { it.alpha = 0.5f }
         // ===== 社区扩展功能入口（点击后整页展示，不是弹窗） =====
         communityBinding.chipTasks.setOnClickListener { openCommunityFeature("tasks") }
