@@ -589,7 +589,6 @@
                         android:layout_width="28dp"
                         android:layout_height="28dp"
                         android:src="@drawable/ic_shizuku"
-                        android:tint="@color/primary_light_blue"
                         android:contentDescription="Shizuku 权限"/>
 
                     <com.google.android.material.switchmaterial.SwitchMaterial
