@@ -1192,7 +1192,7 @@ object FeatureDialogs {
             try {
                 val root = withContext(Dispatchers.IO) { LoadingOverlay.quiet { api.userEmojis() } }
                 removeAllViewsFaded(listCol)
-                val arr = if (root.isArray) root else root.optJSONArray("data") ?: root.optJSONArray("emojis") ?: root.optJSONArray("items")
+                val arr = root.optJSONArray("data") ?: root.optJSONArray("emojis") ?: root.optJSONArray("items") ?: toArray(root)
                 if (arr == null || arr.length() == 0) {
                     listCol.addView(textView(activity, "还没有表情", 13f, 0xFF9AA0A6.toInt()))
                 } else {
