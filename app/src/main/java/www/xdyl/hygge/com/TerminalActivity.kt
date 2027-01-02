@@ -125,10 +125,14 @@ class TerminalActivity : AppCompatActivity() {
             }
             if (isPythonInstalled()) {
                 appendLine("正在安装 mcstatus...")
-                execShell("\"${findPythonExe(pythonRoot)?.absolutePath}\" -m pip install mcstatus")
-                appendLine("扩展程序包安装完成!")
-                appendLine("")
-                appendLine("现在可以返回设置页使用 Ping (MC服务器) 了")
+                val pipExit = execShell("\"${findPythonExe(pythonRoot)?.absolutePath}\" -m pip install mcstatus")
+                if (pipExit == 0) {
+                    appendLine("扩展程序包安装完成!")
+                    appendLine("")
+                    appendLine("现在可以返回设置页使用 Ping (MC服务器) 了")
+                } else {
+                    appendLine("mcstatus 安装失败（exit $pipExit），请在终端输入 pysetup 重试")
+                }
             } else {
                 appendLine("Python 安装失败，请手动输入 pysetup 重试")
             }
@@ -167,7 +171,7 @@ class TerminalActivity : AppCompatActivity() {
         scope.launch(Dispatchers.IO) { execShell(cmd) }
     }
 
-    private fun execShell(cmd: String) {
+    private fun execShell(cmd: String): Int {
         try {
             var realCmd = cmd
             // python3/python 直接指向真实 ELF（wrapper 脚本受 SELinux execute_no_trans 限制不可执行）
@@ -197,10 +201,27 @@ class TerminalActivity : AppCompatActivity() {
                 if (err.isNotEmpty()) appendLine(err.trimEnd())
                 scrollToBottom()
             }
-        } catch (e: Exception) { runOnUiThread { appendLine("执行失败: ${e.message}") } }
+            return p.exitValue()
+        } catch (e: Exception) {
+            runOnUiThread { appendLine("执行失败: ${e.message}") }
+            return -1
+        }
     }
 
-    private fun isPythonInstalled() = File(pythonBinDir, "python3").let { it.exists() && it.canExecute() }
+    private fun isPythonInstalled(): Boolean {
+        val wrapper = File(pythonBinDir, "python3")
+        if (!(wrapper.exists() && wrapper.canExecute())) return false
+        // 光看 wrapper 不够：pythonRoot 被删/解压失败时 wrapper 仍在，会误判为已安装
+        return findPythonExe(pythonRoot) != null
+    }
+
+    /** 安装失败时清掉残留状态，避免 isPythonInstalled() 误判为成功 */
+    private fun invalidatePythonInstall() {
+        pythonBinDir.deleteRecursively()
+        pythonBinDir.mkdirs()
+        pythonRoot.deleteRecursively()
+        pythonRoot.mkdirs()
+    }
 
     private fun getSourceUrl() = getSharedPreferences("xdyl_settings", MODE_PRIVATE)
         .getString("python_download_url", "https://pan.vma.cc/pan/d/84239b97b46e273a193864eaf86b0e84?ext=gz")!!
@@ -245,18 +266,25 @@ class TerminalActivity : AppCompatActivity() {
                 }
             }
             conn.disconnect()
+            if (totalLen > 0 && File(tarFile.absolutePath).length() != totalLen) {
+                appendLine("下载不完整：${File(tarFile.absolutePath).length()}/$totalLen 字节，已中断")
+                tarFile.delete()
+                invalidatePythonInstall()
+                return
+            }
             appendLine("下载完成, 正在解压...")
 
             pythonRoot.deleteRecursively(); pythonRoot.mkdirs()
             // -o 不还原文件所有者（包内是 Termux uid，应用无 chown 权限）
             val p = Runtime.getRuntime().exec(arrayOf("/system/bin/sh", "-c", "tar -xozf \"${tarFile.absolutePath}\" -C \"${pythonRoot.absolutePath}\""))
             val err = p.errorStream.bufferedReader().readText(); p.waitFor()
-            if (p.exitValue() != 0) { appendLine("解压失败: $err"); return }
+            if (p.exitValue() != 0) { appendLine("解压失败: $err"); invalidatePythonInstall(); return }
             appendLine("解压完成, 正在定位 python3...")
 
             val pythonExe = findPythonExe(pythonRoot) ?: run {
                 appendLine("错误: 包内未找到 python3 可执行文件")
                 appendLine("请确保包结构为 bin/python3 或根目录直接含 python3")
+                invalidatePythonInstall()
                 return
             }
             pythonBinDir.deleteRecursively(); pythonBinDir.mkdirs()
@@ -288,7 +316,10 @@ class TerminalActivity : AppCompatActivity() {
             if (!autoSetupMode) {
                 appendLine("输入 python3 --version 验证")
             }
-        } catch (e: Exception) { appendLine("安装失败: ${e.message}") }
+        } catch (e: Exception) {
+            appendLine("安装失败: ${e.message}")
+            invalidatePythonInstall()
+        }
     }
 
     private fun findPythonExe(dir: File): File? = listOf(
