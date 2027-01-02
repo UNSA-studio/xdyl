@@ -103,11 +103,11 @@ object YsmApi {
                         )
                     )
                 }
-                LogManager.d("[YSM] history $player -> ${out.size} 条")
+                LogManager.d("[YSM] history $player -> ${out.size} items")
                 out
             }
         } catch (e: Exception) {
-            LogManager.e("[YSM] history $player 失败: ${e.message}")
+            LogManager.e("[YSM] history $player failed: ${e.message}")
             null
         }
     }
@@ -164,7 +164,7 @@ object YsmApi {
                 }
             }
         } catch (e: Exception) {
-            LogManager.e("[YSM] upload 失败: ${e.message}")
+            LogManager.e("[YSM] upload failed: ${e.message}")
             UploadResult.Fail(e.message ?: "上传失败")
         }
     }
@@ -193,7 +193,7 @@ object YsmApi {
                 resp.isSuccessful
             }
         } catch (e: Exception) {
-            LogManager.e("[YSM] confirm_duplicate 失败: ${e.message}")
+            LogManager.e("[YSM] confirm_duplicate failed: ${e.message}")
             false
         }
     }

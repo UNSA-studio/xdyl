@@ -80,7 +80,7 @@ class ApiClient(private val session: SessionStore) {
                 session.applyRefreshedTokens(owner, refresh, newAccess, newRefresh)
             }
         } catch (e: Exception) {
-            LogManager.log("[API] refresh失败: ${e.message}")
+            LogManager.log("[API] refreshfailed: ${e.message}")
             false
         }
     }
@@ -142,10 +142,10 @@ class ApiClient(private val session: SessionStore) {
                             root.optJSONObject("user")?.optString("username")
                         ) ?: "QQ用户"
                         session.saveSession(access, refresh, nickname)
-                        LogManager.log("[QQ] 登录成功 user=$nickname（via ${if (status == "success") "status" else "token"}）")
+                        LogManager.log("[QQ] login ok user=$nickname (via ${if (status == "success") "status" else "token"})")
                         return@use true
                     }
-                    LogManager.log("[QQ] 判定成功但未取到 token（继续等待）: $text")
+                    LogManager.log("[QQ] success but no token yet (still polling): $text")
                     return@use null
                 }
 
@@ -164,7 +164,7 @@ class ApiClient(private val session: SessionStore) {
         } catch (e: ApiException) {
             throw e
         } catch (e: Exception) {
-            LogManager.log("[QQ] poll异常: ${e.message}")
+            LogManager.log("[QQ] poll error: ${e.message}")
             null
         }
     }
@@ -218,7 +218,7 @@ class ApiClient(private val session: SessionStore) {
                         root.optString("nickname"), root.optString("username")
                     ) ?: "QQ用户"
                     session.saveSession(access, refresh, nickname)
-                    LogManager.log("[QQ] 直接登录成功 user=$nickname")
+                    LogManager.log("[QQ] direct login ok user=$nickname")
                     return@use QQPoll.Token(access, refresh, nickname)
                 }
 
@@ -231,12 +231,12 @@ class ApiClient(private val session: SessionStore) {
                         data?.optString("qq_nickname"), data?.optString("nickname"),
                         root.optString("qq_nickname"), root.optString("nickname")
                     ) ?: "QQ用户"
-                    LogManager.log("[QQ] 需要账号绑定 tempToken=${temp.take(8)}… nickname=$nickname")
+                    LogManager.log("[QQ] needs account bind tempToken=${temp.take(8)}… nickname=$nickname")
                     return@use QQPoll.NeedBind(temp, nickname)
                 }
 
                 if (status == "success") {
-                    LogManager.log("[QQ] 判定成功但无令牌: $text")
+                    LogManager.log("[QQ] success but no token: $text")
                 }
                 if (code == 202) return@use QQPoll.Waiting
                 val msg = root.optString("message")
@@ -248,7 +248,7 @@ class ApiClient(private val session: SessionStore) {
         } catch (e: ApiException) {
             throw e
         } catch (e: Exception) {
-            LogManager.log("[QQ] poll异常: ${e.message}")
+            LogManager.log("[QQ] poll error: ${e.message}")
             QQPoll.Waiting
         }
     }
@@ -313,7 +313,7 @@ class ApiClient(private val session: SessionStore) {
     suspend fun bindQQ(tempToken: String): Boolean = withContext(Dispatchers.IO) {
         val body = JSONObject().put("temp_token", tempToken)
         postRaw("/user/bind-qq", body, requiresAuth = true)
-        LogManager.log("[QQ] 绑定成功")
+        LogManager.log("[QQ] bind ok")
         true
     }
 
@@ -343,7 +343,7 @@ class ApiClient(private val session: SessionStore) {
                 throw e
             } catch (e: Exception) {
                 if (!NetState.isNetworkFailure(e)) throw e
-                LogManager.log("[NET] 连不上，等待网络恢复: ${e.javaClass.simpleName}")
+                LogManager.log("[NET] offline, waiting for network: ${e.javaClass.simpleName}")
                 OfflineOverlay.show()
                 delay(1500L)
             }

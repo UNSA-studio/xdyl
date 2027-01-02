@@ -18,10 +18,10 @@ object EchTls {
     init {
         ready = try {
             System.loadLibrary("echjni")
-            LogManager.i("[ECH] BoringSSL 原生库已加载")
+            LogManager.i("[ECH] BoringSSL native lib loaded")
             true
         } catch (t: Throwable) {
-            LogManager.w("[ECH] BoringSSL 原生库加载失败：${t.message}")
+            LogManager.w("[ECH] BoringSSL native lib load failed: ${t.message}")
             false
         }
     }

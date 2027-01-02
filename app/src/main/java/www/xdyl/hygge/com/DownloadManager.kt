@@ -22,7 +22,7 @@ class DownloadManager(
     private class RangeUnavailable : IOException("Server does not honor Range")
 
     suspend fun download(destFile: File, onProgress: (Int) -> Unit) {
-        LogManager.log("[DL] 开始下载 " + destFile.name + " size=" + totalSize + " threads=" + threadCount + " range=" + useRange)
+        LogManager.log("[DL] download start " + destFile.name + " size=" + totalSize + " threads=" + threadCount + " range=" + useRange)
         val last = AtomicLong(-1)
         downloadBytes(destFile) { done, total ->
             val pct = if (total > 0) (done * 100 / total).coerceIn(0, 100) else 0L
@@ -82,7 +82,7 @@ class DownloadManager(
         val chunk = (totalSize + count - 1) / count
         val done = AtomicLong(0)
         RandomAccessFile(dest, "rw").use { it.setLength(totalSize) }
-        LogManager.log("[DL] Range 分片下载：" + count + " 段，每段约 " + chunk + " 字节")
+        LogManager.log("[DL] range chunks: " + count + " chunks, each ~" + chunk + " bytes")
         (0 until count).mapNotNull { i ->
             val start = i * chunk
             if (start >= totalSize) null else async {
@@ -118,12 +118,12 @@ class DownloadManager(
                 }
             }
         }.awaitAll()
-        LogManager.log("[DL] Range 分片下载完成：" + totalSize + " 字节")
+        LogManager.log("[DL] range download done: " + totalSize + " bytes")
         progress(totalSize, totalSize)
     }
 
     private suspend fun single(dest: File, progress: suspend (Long, Long) -> Unit) {
-        LogManager.log("[DL] 单流下载：" + dest.name + " size=" + totalSize)
+        LogManager.log("[DL] single-stream download: " + dest.name + " size=" + totalSize)
         execute(request()) { response ->
             if (response.code != 200) throw IOException("Download HTTP ${response.code}")
             val body = response.body ?: throw IOException("Empty body")
@@ -145,7 +145,7 @@ class DownloadManager(
                 }
             }
             if (expected >= 0 && received != expected) throw IOException("Incomplete file: $received/$expected")
-            LogManager.log("[DL] 单流下载完成：" + received + " 字节")
+            LogManager.log("[DL] single-stream download done: " + received + " bytes")
         }
     }
 }

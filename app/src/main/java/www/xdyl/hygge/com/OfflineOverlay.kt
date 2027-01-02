@@ -53,7 +53,7 @@ object OfflineOverlay {
                 }
             })
         } catch (t: Throwable) {
-            LogManager.w("[NET] 网络回调注册失败: ${t.message}")
+            LogManager.w("[NET] network callback register failed: ${t.message}")
         }
 
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {

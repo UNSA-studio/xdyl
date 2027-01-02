@@ -58,6 +58,10 @@ object LogManager {
      *        -a www.xdyl.hygge.com.ENABLE_TOKEN_DEBUG --es c "<挑战码>" --es r "<应答码>"
      *
      * 关闭用 DISABLE_TOKEN_DEBUG，参数同上。
+     *
+     * 为什么不用 UI 开关：详细日志会包含密钥材料，做成界面开关等于任何拿到手机的人
+     * 点一下就能导出私钥，端到端加密的保护就被拆掉了。挑战码 30 分钟过期、
+     * 且需要持有 adb 权限才拿得到，这才是密钥诊断该有的门槛。
      */
     val verboseEnabled: Boolean
         get() = try {
@@ -84,7 +88,7 @@ object LogManager {
             logDir = dir
             rotateAndArchive()
         } catch (t: Throwable) {
-            Log.w(TAG, "日志目录初始化失败: ${t.message}")
+            Log.w(TAG, "log dir init failed: ${t.message}")
         }
     }
 
@@ -101,12 +105,8 @@ object LogManager {
             Level.ERROR -> Log.e(TAG, msg)
         }
         val now = System.currentTimeMillis()
-        // 模块标签：从 "[CHAT] xxx" 这类前缀里抽出来，做成独立的一列，方便过滤
-        val module = moduleOf(msg)
-        val line = if (module != null)
-            "[${stamp(now)} | $now] ${level.tag} [$module] ${msg.removePrefix("[$module]").trimStart()}"
-        else
-            "[${stamp(now)} | $now] ${level.tag} $msg"
+        // log4j 风格，对齐 Minecraft latest.log：[HH:mm:ss] [main/LEVEL]: message
+        val line = "[${stamp(now)}] [main/${level.name}]: $msg"
         synchronized(lock) {
             logBuilder.appendLine(line)
             if (logBuilder.length > MAX_MEMORY_CHARS) {
@@ -116,18 +116,11 @@ object LogManager {
         }
     }
 
-    /** 从消息里提取首个 [XXX] 标签（长度 2..16，且不含空白） */
-    private fun moduleOf(msg: String): String? {
-        if (!msg.startsWith("[")) return null
-        val end = msg.indexOf(']')
-        if (end <= 1 || end > 17) return null
-        val inner = msg.substring(1, end)
-        if (inner.any { it.isWhitespace() }) return null
-        return inner
-    }
 
-    private val stampFormat = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US)
+    private val stampFormat = java.text.SimpleDateFormat("HH:mm:ss", Locale.US)
     private fun stamp(ms: Long): String = synchronized(stampFormat) { stampFormat.format(java.util.Date(ms)) }
+    private val fullStampFormat = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
+    private fun fullStamp(ms: Long): String = synchronized(fullStampFormat) { fullStampFormat.format(java.util.Date(ms)) }
 
     private val dayFormat = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US)
     private fun dayOf(ms: Long): String = synchronized(dayFormat) { dayFormat.format(java.util.Date(ms)) }
@@ -177,7 +170,7 @@ object LogManager {
                 if (f.isFile && f.lastModified() < cutoff) f.delete()
             }
         } catch (t: Throwable) {
-            Log.w(TAG, "日志归档失败: ${t.message}")
+            Log.w(TAG, "log rotate failed: ${t.message}")
         }
     }
 
@@ -224,27 +217,28 @@ object LogManager {
 
     fun getFullLog(): String {
         val sb = StringBuilder()
-        sb.appendLine("=== NebulaUpdater 应用日志 ===")
-        sb.appendLine("时间: ${stamp(System.currentTimeMillis())}")
+        sb.appendLine("=== NebulaUpdater application log ===")
+        sb.appendLine("time: ${fullStamp(System.currentTimeMillis())}")
         if (wifiAdbEnabled && deviceIp != null) {
-            sb.appendLine("目标设备: ${deviceIp}:${devicePort}")
+            sb.appendLine("adb device: ${deviceIp}:${devicePort}")
         }
+        sb.appendLine("debug: " + (if (verboseEnabled) "ENABLED" else "DISABLED") + " (adb toggle debug_token_log)")
         val hist = historyFiles()
         if (hist.isNotEmpty()) {
-            sb.appendLine("历史日志目录: ${logDir?.absolutePath ?: "-"}（保留 ${RETENTION_DAYS} 天）")
-            sb.appendLine("历史文件: " + hist.joinToString(", ") { it.name })
+            sb.appendLine("history dir: ${logDir?.absolutePath ?: "-"} (keep ${RETENTION_DAYS} days)")
+            sb.appendLine("history files: " + hist.joinToString(", ") { it.name })
         }
         sb.appendLine()
-        sb.appendLine("=== 本次运行日志 ===")
+        sb.appendLine("=== this run ===")
         sb.append(logBuilder.toString())
         if (wifiAdbEnabled) {
             sb.appendLine()
             val snap = getSystemLog()
-            sb.appendLine("=== 系统崩溃日志 (实时抓取) ===")
+            sb.appendLine("=== system crash log (live) ===")
             sb.append(snap)
             if (systemLogBuffer.isNotEmpty()) {
                 sb.appendLine()
-                sb.appendLine("=== 系统崩溃日志 (自动收集历史) ===")
+                sb.appendLine("=== system crash log (auto-collected) ===")
                 sb.append(systemLogBuffer.toString())
             }
         }
@@ -255,17 +249,17 @@ object LogManager {
         collectorThread?.interrupt()
         collectorThread = Thread {
             systemLogBuffer.clear()
-            Log.i(TAG, "自动收集线程已启动")
+            Log.i(TAG, "auto-collect thread started")
             while (wifiAdbEnabled) {
                 try {
                     val result = getSystemLog()
-                    if (result.isNotBlank() && result != "(无系统崩溃记录)" && result != "(无法获取系统日志: )") {
+                    if (result.isNotBlank() && result != "(no system crash log)" && result != "(无法获取系统日志: )") {
                         systemLogBuffer.appendLine(result)
                         systemLogBuffer.appendLine("---")
-                        Log.i(TAG, "自动收集: 捕获到系统日志 ${result.length} 字符")
+                        Log.i(TAG, "auto-collect: captured ${result.length} chars")
                     }
                 } catch (e: Exception) {
-                    Log.e(TAG, "自动收集异常: ${e.message}")
+                    Log.e(TAG, "auto-collect error: ${e.message}")
                 }
                 try { Thread.sleep(30_000) } catch (_: InterruptedException) { break }
             }
@@ -273,13 +267,13 @@ object LogManager {
             it.isDaemon = true
             it.start()
         }
-        Log.i(TAG, "系统日志自动收集已启动 (每30秒)")
+        Log.i(TAG, "system log auto-collect started (every 30s)")
     }
 
     private fun stopAutoCollect() {
         collectorThread?.interrupt()
         collectorThread = null
-        Log.i(TAG, "系统日志自动收集已停止")
+        Log.i(TAG, "system log auto-collect stopped")
     }
 
     fun getSystemLog(context: Context? = null): String {
@@ -300,10 +294,10 @@ object LogManager {
                         val filtered = adbOutput.lines().filter { line ->
                             line.contains("FATAL") || line.contains("NebulaUpdater") || line.contains("xdyl")
                         }
-                        return if (filtered.isEmpty()) "(无系统崩溃记录)" else filtered.joinToString("\n")
+                        return if (filtered.isEmpty()) "(no system crash log)" else filtered.joinToString("\n")
                     }
                 } catch (e: Exception) {
-                    Log.d(TAG, "ADB 连接失败: ${e.message}，降级到本地 logcat")
+                    Log.d(TAG, "adb connect failed: ${e.message}, fallback to local logcat")
                 }
             }
         }
@@ -316,9 +310,9 @@ object LogManager {
             val filtered = lines.filter { line ->
                 line.contains("FATAL") || line.contains("NebulaUpdater") || line.contains("xdyl")
             }
-            if (filtered.isEmpty()) "(无系统崩溃记录)" else filtered.joinToString("\n")
+            if (filtered.isEmpty()) "(no system crash log)" else filtered.joinToString("\n")
         } catch (e: Exception) {
-            "(无法获取系统日志: ${e.message})"
+            "(cannot read system log: ${e.message})"
         }
     }
 
@@ -327,6 +321,6 @@ object LogManager {
             logBuilder.clear()
             systemLogBuffer.clear()
         }
-        Log.d(TAG, "Log cleared")
+        Log.d(TAG, "log cleared")
     }
 }

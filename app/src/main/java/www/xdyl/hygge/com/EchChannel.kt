@@ -31,7 +31,7 @@ object EchChannel {
         cfgHost = host
         cfgBytes = bytes
         cfgAt = now
-        LogManager.i("[ECH] ECHConfig 就绪（${bytes.size} 字节，来自 ${info.dns}）")
+        LogManager.i("[ECH] ECHConfig ready (${bytes.size} bytes, from ${info.dns} )")
         return bytes
     }
 
@@ -75,7 +75,7 @@ object EchChannel {
         LogManager.d("[ECH] → ${method} ${pathWithQuery} head=${head.size} body=${body?.size ?: 0} total=${raw.size}")
 
         val respBytes = EchTls.request(host, 443, cfg, raw) ?: run {
-            LogManager.w("[ECH] 请求失败（${method} $pathWithQuery）")
+            LogManager.w("[ECH] request failed (${method} $pathWithQuery )")
             return null
         }
         return parse(respBytes)
@@ -86,7 +86,7 @@ object EchChannel {
         val text = String(bytes, Charsets.ISO_8859_1)
         val headEnd = text.indexOf("\r\n\r\n")
         if (headEnd < 0) {
-            LogManager.w("[ECH] 响应不完整：${text.take(80)}")
+            LogManager.w("[ECH] incomplete response: ${text.take(80)}")
             return null
         }
         val head = text.substring(0, headEnd)

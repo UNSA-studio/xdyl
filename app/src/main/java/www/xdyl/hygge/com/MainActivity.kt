@@ -106,7 +106,7 @@ class MainActivity : AppCompatActivity() {
                 //  · 未登录 → 用登录框中的账号密码完成"绑定式登录"（首次）
                 val temp = result.data?.getStringExtra(QqWebviewActivity.EXTRA_TEMP_TOKEN) ?: ""
                 val qqNick = result.data?.getStringExtra(QqWebviewActivity.EXTRA_QQ_NICKNAME) ?: "QQ"
-                LogManager.log("[QQ] 绑定流程: tempToken=${temp.take(8)}… loggedIn=${session.isLoggedIn} account=$pendingAccount")
+                LogManager.log("[QQ] bind flow: tempToken=${temp.take(8)}… loggedIn=${session.isLoggedIn} account=$pendingAccount")
                 if (temp.isBlank()) {
                     profileBinding.tvProfileStatus.text = "QQ 绑定失败：缺少临时令牌"
                     return@registerForActivityResult
@@ -160,7 +160,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        LogManager.log("MainActivity 创建")
+        LogManager.log("MainActivity created")
         Thread { ChatApi.echSelfTest(this) }.start()
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -213,7 +213,7 @@ class MainActivity : AppCompatActivity() {
             val stamp = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US)
                 .format(java.util.Date())
             val report = "崩溃时间: " + stamp + "\n线程: " + thread.name + "\n" + sw.toString()
-            LogManager.log("崩溃: " + sw.toString())
+            LogManager.log("crash: " + sw.toString())
             // ① 同步落盘到公共目录（LogManager 是异步的，进程被杀时可能丢）
             try {
                 val dir = java.io.File("/sdcard/Download/NebulaUpdater")
@@ -550,8 +550,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private val requestPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permissions ->
-        if (permissions.values.all { it }) { LogManager.log("用户授予了存储权限"); restoreLastDirectory() }
-        else { LogManager.log("用户拒绝了存储权限"); Toast.makeText(this, "存储权限被拒绝，部分功能不可用", Toast.LENGTH_LONG).show() }
+        if (permissions.values.all { it }) { LogManager.log("storage permission granted"); restoreLastDirectory() }
+        else { LogManager.log("storage permission denied"); Toast.makeText(this, "存储权限被拒绝，部分功能不可用", Toast.LENGTH_LONG).show() }
     }
 
     private fun restoreLastDirectory() {
@@ -565,7 +565,7 @@ class MainActivity : AppCompatActivity() {
         val target = root?.let { UpdateTarget.resolve(File(it), version) }
         targetModsDir = target?.modsDir
         binding.pageHome.btnStartDownload.isEnabled = target != null && !isProcessing
-        LogManager.log("更新目标: ${target?.versionDir?.absolutePath ?: "未找到当前版本目录"}")
+        LogManager.log("update target: ${target?.versionDir?.absolutePath ?: "current version dir not found"}")
         return target
     }
     // ===== \u6bcf\u65e5\u6b4c\u66f2 =====
@@ -860,7 +860,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         updatePlaybackUi(AudioPlayer.state)
-        LogManager.log("[SONG] 首页歌曲: " + song.name + "，歌词 " + songLyric.size + " 行")
+        LogManager.log("[SONG] home song: " + song.name + " lyrics " + songLyric.size + " lines")
     }
 
     // ========== 每日名言 ==========
@@ -912,7 +912,7 @@ class MainActivity : AppCompatActivity() {
                         prefs.edit().putString("quote_date", today).putString("quote_cat", cat)
                             .putInt("quote_index", idx).commit()
                     }
-                } catch (e: Exception) { LogManager.log("加载名言失败: ${e.message}") }
+                } catch (e: Exception) { LogManager.log("load quote failed: ${e.message}") }
                 finally { quoteLoading = false }
             }
         } else {
@@ -933,7 +933,7 @@ class MainActivity : AppCompatActivity() {
                         cachedQuoteDate = today
                         withContext(Dispatchers.Main) { displayQuote(cat, quote) }
                     } else { prefs.edit().putString("quote_date", "").apply(); loadDailyQuote() }
-                } catch (e: Exception) { LogManager.log("恢复名言失败: ${e.message}"); prefs.edit().putString("quote_date", "").apply(); loadDailyQuote() }
+                } catch (e: Exception) { LogManager.log("restore quote failed: ${e.message}"); prefs.edit().putString("quote_date", "").apply(); loadDailyQuote() }
             }
         }
     }
@@ -1052,7 +1052,7 @@ class MainActivity : AppCompatActivity() {
         return UpdateTarget.resolve(launcherRoot, version)?.modsDir
     }
     private fun showError(errorCode: String) {
-        LogManager.log("错误: $errorCode")
+        LogManager.log("error: $errorCode")
         MaterialAlertDialogBuilder(this, R.style.DialogAnimation).setTitle("意外错误!").setMessage("错误码: $errorCode\n请查看是否是您的问题,如不是,请联系开发者").setPositiveButton("确定", null).show()
     }
 
@@ -1067,7 +1067,7 @@ class MainActivity : AppCompatActivity() {
                     val jsonContent = jsonFile.readText()
                     val match = Regex("\"--fml\\.neoForgeVersion\",\\s*\"(\\d+\\.\\d+\\.\\d+)\"").find(jsonContent) ?: return@withContext false
                     compareVersion(match.groupValues[1], "21.1.235") >= 0
-                } catch (e: Exception) { LogManager.log("NeoForge 检查异常: ${e.message}"); false }
+                } catch (e: Exception) { LogManager.log("NeoForge check error: ${e.message}"); false }
             }
             callback(result)
         }
@@ -1088,20 +1088,20 @@ class MainActivity : AppCompatActivity() {
             val request = Request.Builder().url(Constants.BASE_URL).build()
             val response = client.newCall(request).execute()
             val code = response.code
-            LogManager.log("服务器响应码: $code")
+            LogManager.log("server status: $code")
             if (response.code != 200) {
                 val errorBody = response.body?.string() ?: "无"
-                LogManager.log("服务器返回错误: $code, 内容: $errorBody")
+                LogManager.log("server error: $code, body: $errorBody")
                 return@withContext emptyList()
             }
             val body = response.body?.string() ?: ""
             val matcher = Pattern.compile("<a href=\"([^\"]+)\">").matcher(body)
             val files = mutableListOf<String>()
             while (matcher.find()) matcher.group(1)?.let { if (it.endsWith(".jar")) files.add(java.net.URLDecoder.decode(it, "UTF-8")) }
-            LogManager.log("从服务器获取到 ${files.size} 个文件")
+            LogManager.log("fetched from server: ${files.size} files")
             files
         } catch (e: Exception) {
-            LogManager.log("获取服务器文件列表失败: ${e.javaClass.simpleName} - ${e.message}")
+            LogManager.log("get server file list failed: ${e.javaClass.simpleName} - ${e.message}")
             emptyList()
         }
     }
@@ -1225,7 +1225,7 @@ class MainActivity : AppCompatActivity() {
                 } finally { modUpdateMutex.unlock() }
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
-                LogManager.log("更新失败（保留/恢复旧文件）: ${e.message}")
+                LogManager.log("update failed (keep/restore old files): ${e.message}")
                 appendLog("[FAILED] ${e.message}")
                 showError(Constants.ERROR05)
             } finally {
@@ -1511,7 +1511,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 renderCommunity(rendered)
             } catch (e: Exception) {
-                LogManager.log("[Community] 加载失败: " + e.message)
+                LogManager.log("[Community] load failed: " + e.message)
                 communityBinding.communityProgress.visibility = View.GONE
                 communityBinding.communityEmpty.visibility = View.VISIBLE
                 communityBinding.communityEmpty.text = "加载失败：" + e.message
@@ -1721,7 +1721,7 @@ class MainActivity : AppCompatActivity() {
                     profileBinding.tvMyTitle.text = if (wornName.isNotBlank()) wornName else "点击设置称号"
                 } catch (e: Exception) {
                     // 检测失败忽略（按钮保持可见）
-                    LogManager.log("[PROFILE] 获取失败: ${e.message}")
+                    LogManager.log("[PROFILE] fetch failed: ${e.message}")
                 }
             }
         } else {
@@ -1779,7 +1779,7 @@ class MainActivity : AppCompatActivity() {
         if (!session.isLoggedIn) return
         session.logout()
         refreshProfileUI()
-        LogManager.log("[AUTH] 会话过期，已清理登录态")
+        LogManager.log("[AUTH] session expired, login state cleared")
         Toast.makeText(this, "登录已过期，请重新登录", Toast.LENGTH_LONG).show()
     }
 
@@ -1846,7 +1846,7 @@ class MainActivity : AppCompatActivity() {
             .create()
 
         btnQQ.setOnClickListener {
-            LogManager.log("[QQ] 用户点击QQ登录按钮")
+            LogManager.log("[QQ] user clicked QQ login button")
             dialog.dismiss()
             MaterialAlertDialogBuilder(this@MainActivity, R.style.DialogAnimation)
                 .setTitle("使用 QQ 登录")
@@ -1940,7 +1940,7 @@ class MainActivity : AppCompatActivity() {
 
     /** QQ 登录：内置 WebView 打开授权页，完成后自动返回 */
     private fun beginQQLogin() {
-        LogManager.log("[QQ] beginQQLogin 开始")
+        LogManager.log("[QQ] beginQQLogin start")
         val sessionId = java.util.UUID.randomUUID().toString()
         profileBinding.tvProfileStatus.text = "正在打开 QQ 授权..."
         scope.launch {

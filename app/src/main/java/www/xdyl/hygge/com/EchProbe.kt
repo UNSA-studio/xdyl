@@ -52,13 +52,13 @@ object EchProbe {
                         outerName = parsed.target
                     )
                 } else {
-                    LogManager.w("[ECH] $dns 返回了 HTTPS 记录，但没有 ech 参数")
+                    LogManager.w("[ECH] $dns returned HTTPS record but no ech param")
                 }
             } catch (e: Exception) {
-                LogManager.w("[ECH] 查询 $dns 失败：${e.message}")
+                LogManager.w("[ECH] query $dns failed: ${e.message}")
             }
         }
-        LogManager.e("[ECH] 所有 DNS 都没拿到 ech（网络可能污染/拦截了 type 65 查询）")
+        LogManager.e("[ECH] no DNS returned ech (network may block type 65)")
         return null
     }
 

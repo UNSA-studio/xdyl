@@ -222,21 +222,21 @@ object ChatApi {
                 if (host.isBlank()) return@Thread
                 val info = EchProbe.fetch(host)
                 if (info != null) {
-                    LogManager.i("[ECH] 探测成功：${info.echLen} 字节，DNS=${info.dns}，outer=${info.outerName}")
+                    LogManager.i("[ECH] probe ok: ${info.echLen} bytes, DNS=${info.dns}, outer=${info.outerName}")
                     // 实测：用 BoringSSL + ECH 打一次 /chat/ping
                     val r = EchChannel.request(
                         context, "https://" + host, "/chat/ping", "GET", emptyMap(), null
                     )
                     if (r != null) {
-                        LogManager.i("[ECH] ★ ping 成功：code=${r.code}，chunked=${r.chunked}，body=${r.body.take(140)}")
+                        LogManager.i("[ECH] ★ ping ok: code=${r.code} chunked=${r.chunked} body=${r.body.take(140)}")
                     } else {
-                        LogManager.w("[ECH] ping 失败：ECH 通道没通")
+                        LogManager.w("[ECH] ping failed: ECH channel not working")
                     }
                 } else {
-                    LogManager.w("[ECH] 探测失败：拿不到 ECHConfig，内置 ECH 不可行")
+                    LogManager.w("[ECH] probe failed: no ECHConfig, built-in ECH unavailable")
                 }
             } catch (e: Exception) {
-                LogManager.w("[ECH] 探测异常：${e.message}")
+                LogManager.w("[ECH] probe error: ${e.message}")
             }
         }.apply { isDaemon = true }.start()
     }
@@ -324,7 +324,7 @@ object ChatApi {
                         text = resp.body?.string() ?: ""
                     }
                 } catch (e: Exception) {
-                    LogManager.w("[CHAT] " + method + " " + PLATFORM_PREFIX + path + " @" + shortEp(ep) + " 失败: " + e.message)
+                    LogManager.w("[CHAT] " + method + " " + PLATFORM_PREFIX + path + " @" + shortEp(ep) + " failed: " + e.message)
                     continue
                 }
 
@@ -332,19 +332,19 @@ object ChatApi {
                 rememberScheme(context, url)
                 rememberEndpoint(context, ep)
                 if (idx > 0) {
-                    LogManager.i("[CHAT] " + method + " " + PLATFORM_PREFIX + path + " 已切换到备用端点 " + shortEp(ep) + "（" + via + "）")
+                    LogManager.i("[CHAT] " + method + " " + PLATFORM_PREFIX + path + " switched to fallback endpoint " + shortEp(ep) + " (" + via + ")")
                 } else {
-                    LogManager.d("[CHAT] " + method + " " + PLATFORM_PREFIX + path + " OK（" + via + "）")
+                    LogManager.d("[CHAT] " + method + " " + PLATFORM_PREFIX + path + " OK (" + via + ")")
                 }
                 return try {
                     JSONObject(text)
                 } catch (e: Exception) {
-                    LogManager.e("[CHAT] " + method + " " + PLATFORM_PREFIX + path + " 返回非 JSON: " + text.take(120))
+                    LogManager.e("[CHAT] " + method + " " + PLATFORM_PREFIX + path + " non-JSON response: " + text.take(120))
                     null
                 }
             }
 
-            LogManager.w("[CHAT] " + method + " " + PLATFORM_PREFIX + path + " @" + shortEp(ep) + "（" + via + "）-> " + code + " " + text.take(160))
+            LogManager.w("[CHAT] " + method + " " + PLATFORM_PREFIX + path + " @" + shortEp(ep) + " (" + via + ") -> " + code + " " + text.take(160))
 
             // 请求流水走 DEBUG：受 adb 挑战码开关（debug_token_log）控制。
             // 开关关着时不记录任何请求细节，也就不会进导出日志。
@@ -353,7 +353,7 @@ object ChatApi {
             if (code == 400 && text.contains("HTTPS_REQUIRED")) continue
             if (code == 400 || code == 401 || code == 403 || code == 404 || code == 409) return null
         }
-        LogManager.e("[CHAT] " + method + " " + PLATFORM_PREFIX + path + " 所有端点均失败（" + list.size + " 个）")
+        LogManager.e("[CHAT] " + method + " " + PLATFORM_PREFIX + path + " all endpoints failed (" + list.size + " )")
         return null
     }
 
@@ -405,7 +405,7 @@ object ChatApi {
             // 不构成绕过 —— 真正的中间人无从得知用户服务端上登记的公钥是什么。
             val current = fetchPeerKey(context, userId)
             if (!current.isNullOrBlank() && current != publicKey) {
-                LogManager.w("[CHAT] 公钥换代：以服务端现值作为 expected 重试")
+                LogManager.w("[CHAT] key rotation: retry with server current value as expected")
                 prefs.edit().putString(KEY_LAST_REGISTERED, current).apply()
                 r = post(context, "/chat/key", JSONObject()
                     .put("userId", userId)
@@ -413,7 +413,7 @@ object ChatApi {
                     .put("expectedPublicKey", current)) ?: return false
                 err = r.optString("error", "")
             } else if (current.isNullOrBlank()) {
-                LogManager.w("[CHAT] 公钥换代失败：查不到服务端现值（" + userId + "）")
+                LogManager.w("[CHAT] key rotation failed: no server current value (" + userId + " )")
             }
         }
 
@@ -422,7 +422,7 @@ object ChatApi {
             return true
         }
 
-        LogManager.w("[CHAT] 公钥登记失败: " + r.optString("error", "unknown"))
+        LogManager.w("[CHAT] key register failed: " + r.optString("error", "unknown"))
         return false
     }
 
@@ -492,7 +492,7 @@ object ChatApi {
                     return name to registered
                 }
             } catch (e: Exception) {
-                LogManager.w("[CHAT] /player/info/$player @${shortEp(ep)} 失败: ${e.message}")
+                LogManager.w("[CHAT] /player/info/$player @${shortEp(ep)} failed: ${e.message}")
             }
         }
         return null

@@ -63,7 +63,7 @@ object ChatCrypto {
                 val privRaw = extractX25519Pkcs8(Base64.decode(privB64, Base64.NO_WRAP))
                 if (raw != null && privRaw != null) {
                     rawPriv = privRaw; rawPub = raw
-                    LogManager.log("[CHAT] 载入原生 X25519 密钥")
+                    LogManager.log("[CHAT] loaded native X25519 key")
                     return
                 }
             } else if (!storedIsX25519) {
@@ -76,10 +76,10 @@ object ChatCrypto {
                             java.security.spec.PKCS8EncodedKeySpec(Base64.decode(privB64, Base64.NO_WRAP))
                         )
                         localPublic = kf.generatePublic(X509EncodedKeySpec(Base64.decode(pubB64, Base64.NO_WRAP)))
-                        LogManager.log("[CHAT] 载入 P-256 密钥（无 X25519 可用）")
+                        LogManager.log("[CHAT] loaded P-256 key (no X25519 available)")
                         return
                     } catch (e: Exception) {
-                        LogManager.e("[CHAT] 恢复 P-256 密钥失败: ${e.message}")
+                        LogManager.e("[CHAT] restore P-256 key failed: ${e.message}")
                     }
                 } else {
                     // 原生 X25519 可用，但本地还是 P-256 —— 这正是跨端解不开的根因。
@@ -89,7 +89,7 @@ object ChatCrypto {
                     // 能带上正确的 expectedPublicKey，通过服务端的防替换校验。
                     // 这把旧公钥是我们自己生成并登记过的，用它自证是正当的。
                     ChatApi.rememberRegisteredKey(context, pubB64)
-                    LogManager.w("[CHAT] 本地为 P-256，与 iOS(X25519) 不兼容，切换为 X25519")
+                    LogManager.w("[CHAT] local is P-256, incompatible with iOS (X25519), switching to X25519")
                 }
             } else {
                 // X25519 密钥但原生库不可用 → 系统 X25519（API 33+）
@@ -101,7 +101,7 @@ object ChatCrypto {
                     localPublic = kf.generatePublic(X509EncodedKeySpec(Base64.decode(pubB64, Base64.NO_WRAP)))
                     return
                 } catch (e: Exception) {
-                    LogManager.e("[CHAT] 恢复系统 X25519 失败: ${e.message}")
+                    LogManager.e("[CHAT] restore system X25519 failed: ${e.message}")
                 }
             }
         }
@@ -117,10 +117,10 @@ object ChatCrypto {
                         .putString("priv", Base64.encodeToString(wrapX25519Pkcs8(priv), Base64.NO_WRAP))
                         .putString("pub", Base64.encodeToString(wrapX25519Spki(pub), Base64.NO_WRAP))
                         .apply()
-                    LogManager.log("[CHAT] 生成原生 X25519 密钥对")
+                    LogManager.log("[CHAT] generated native X25519 keypair")
                     return
                 }
-                LogManager.e("[CHAT] 原生 X25519 生成失败，回退")
+                LogManager.e("[CHAT] native X25519 generation failed, fallback")
             }
             systemX25519 -> {
                 runCatching {
@@ -131,9 +131,9 @@ object ChatCrypto {
                         .putString("priv", Base64.encodeToString(kp.private.encoded, Base64.NO_WRAP))
                         .putString("pub", Base64.encodeToString(kp.public.encoded, Base64.NO_WRAP))
                         .apply()
-                    LogManager.log("[CHAT] 生成系统 X25519 密钥对")
+                    LogManager.log("[CHAT] generated system X25519 keypair")
                     return
-                }.onFailure { LogManager.e("[CHAT] 系统 X25519 生成失败: ${it.message}") }
+                }.onFailure { LogManager.e("[CHAT] system X25519 generation failed: ${it.message}") }
             }
         }
 
@@ -148,7 +148,7 @@ object ChatCrypto {
             .putString("priv", Base64.encodeToString(kp.private.encoded, Base64.NO_WRAP))
             .putString("pub", Base64.encodeToString(kp.public.encoded, Base64.NO_WRAP))
             .apply()
-        LogManager.w("[CHAT] 退回到 P-256（无法与 iOS 互通）")
+        LogManager.w("[CHAT] fell back to P-256 (cannot talk to iOS)")
     }
 
     // ---------------- X25519 通道选择 ----------------
@@ -254,7 +254,7 @@ object ChatCrypto {
             keyCache.clear()
             true
         } catch (e: Exception) {
-            LogManager.e("[CHAT] 安装密钥对失败: ${e.message}")
+            LogManager.e("[CHAT] install keypair failed: ${e.message}")
             false
         }
     }
@@ -351,7 +351,7 @@ object ChatCrypto {
             )
             String(cipher.doFinal(ct), Charsets.UTF_8)
         } catch (e: Exception) {
-            LogManager.e("[CHAT] 解密失败: ${e.message}")
+            LogManager.e("[CHAT] decrypt failed: ${e.message}")
             null
         }
     }

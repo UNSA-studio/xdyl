@@ -60,7 +60,7 @@ class ModsManifestService(private val context: Context) {
 
     /** 拉取并解析清单；失败抛出异常（调用方自行决定降级策略） */
     suspend fun fetch(): Manifest = withContext(Dispatchers.IO) {
-        LogManager.log("[MANIFEST] 拉取 $MANIFEST_URL")
+        LogManager.log("[MANIFEST] fetch $MANIFEST_URL")
         val request = Request.Builder()
             .url(MANIFEST_URL)
             .header("Accept", "application/json")
@@ -88,7 +88,7 @@ class ModsManifestService(private val context: Context) {
     suspend fun fetchOrNull(): Manifest? = try {
         fetch()
     } catch (e: Exception) {
-        LogManager.log("[MANIFEST] 获取失败（安全降级）: ${e.message}")
+        LogManager.log("[MANIFEST] fetch failed (safe fallback): ${e.message}")
         null
     }
 }

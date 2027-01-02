@@ -94,12 +94,12 @@ class VersionManager(private val context: Context) {
                     kotlinx.coroutines.currentCoroutineContext().ensureActive()
                     FileSafety.writeAtomic(File(context.filesDir, "file_list.csv"), csv)
                     saveLocalVersion(version)
-                    LogManager.log("[CSV] 已保存验证后的清单（版本 $version）")
+                    LogManager.log("[CSV] saved verified manifest (version $version )")
                     return@withContext true
                 }
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (e: Exception) {
-                LogManager.log("[CSV] 下载失败 ($attempt/5): ${e.message}")
+                LogManager.log("[CSV] download failed ($attempt/5): ${e.message}")
             }
             if (attempt < 5) kotlinx.coroutines.delay((1000L * attempt).coerceAtMost(5000))
         }

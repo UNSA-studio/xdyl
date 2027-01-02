@@ -110,7 +110,7 @@ object MusicPack {
                     extractVerified(archive)
                 } catch (e: kotlinx.coroutines.CancellationException) { throw e }
                 catch (e: Exception) {
-                    LogManager.log("[SONG] 安装失败（保留现有资源）: ${e.message}")
+                    LogManager.log("[SONG] install failed (keep current assets): ${e.message}")
                     false
                 } finally { part.delete() }
             }
@@ -220,7 +220,7 @@ object MusicPack {
         }
         val picked = pickDaily(all) ?: return null
         prefs.edit().putString("song_date", today).putString("song_name", picked.name).apply()
-        LogManager.log("[SONG] 今日歌曲: " + picked.name)
+        LogManager.log("[SONG] daily song: " + picked.name)
         return picked
     }
 }

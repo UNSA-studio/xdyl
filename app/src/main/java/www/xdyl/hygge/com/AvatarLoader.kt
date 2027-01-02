@@ -124,7 +124,7 @@ object AvatarLoader {
                     }
                     val bmp = SafeImageDecoder.bitmap(bytes, 512)
                     if (bmp == null) {
-                        LogManager.w("[AVATAR] 解码失败 $url")
+                        LogManager.w("[AVATAR] decode failed $url")
                         main.post { if (iv.tag == url) onDone?.invoke(false) }
                         return@execute
                     }
@@ -143,7 +143,7 @@ object AvatarLoader {
                     }
                 }
             } catch (e: Exception) {
-                LogManager.w("[AVATAR] 下载失败 ${e.message}")
+                LogManager.w("[AVATAR] download failed ${e.message}")
                 main.post { if (iv.tag == url) onDone?.invoke(false) }
             }
         }

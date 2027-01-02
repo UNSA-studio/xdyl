@@ -76,7 +76,7 @@ class QqWebviewActivity : AppCompatActivity() {
                     // QQ 快速登录协议：不再丢给系统（那会把授权流程交给浏览器）。
                     // 桌面 UA 下正常不会出现；出现也拦下并提示扫码登录。
                     scheme == "wtloginmqq" || scheme == "mqq" || scheme == "mqqopensdkapi" -> {
-                        LogManager.log("[QQ-WebView] 拦截快速登录协议，保持页内扫码登录")
+                        LogManager.log("[QQ-WebView] blocked fast-login protocol, keep in-page QR login")
                         Toast.makeText(
                             this@QqWebviewActivity,
                             "请使用页面内的二维码/账号登录完成授权",
@@ -94,7 +94,7 @@ class QqWebviewActivity : AppCompatActivity() {
                 super.onPageFinished(view, url)
                 // 授权回调页出现 → 说明服务端即将完成换票，立即补一次轮询加速
                 if (url.contains("callback", ignoreCase = true)) {
-                    LogManager.log("[QQ-WebView] 到达回调页: $url")
+                    LogManager.log("[QQ-WebView] reached callback page: $url")
                     lifecycleScope.launch {
                         try {
                             when (val r = withContext(Dispatchers.IO) { api.pollQQDetail(sessionId) }) {
@@ -115,7 +115,7 @@ class QqWebviewActivity : AppCompatActivity() {
                                 else -> { }
                             }
                         } catch (e: Exception) {
-                            LogManager.log("[QQ-WebView] 回调页轮询异常: ${e.message}")
+                            LogManager.log("[QQ-WebView] callback poll error: ${e.message}")
                         }
                     }
                 }

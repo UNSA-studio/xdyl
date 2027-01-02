@@ -94,7 +94,7 @@ object ChatStore {
         owner: ChatIdentity.Snapshot? = ChatIdentity.current(context)): MutableList<Message> {
         if (owner == null) return mutableListOf()
         return try { readMessages(File(root(context, owner), safeName(peerKey) + ".json")) }
-        catch (e: Exception) { LogManager.e("[CHAT] 记录读取失败（保留原文件）: ${e.message}"); mutableListOf() }
+        catch (e: Exception) { LogManager.e("[CHAT] record read failed (keep original): ${e.message}"); mutableListOf() }
     }
 
     @Synchronized fun appendMessage(context: Context, peerKey: String, msg: Message,
@@ -116,7 +116,7 @@ object ChatStore {
             index.add(Peer(peerKey, previous?.nickname ?: peerKey, last.text, last.time, unread))
             writeIndex(File(dir, "index.json"), index)
             true
-        } catch (e: Exception) { LogManager.e("[CHAT] 保存失败: ${e.message}"); false }
+        } catch (e: Exception) { LogManager.e("[CHAT] save failed: ${e.message}"); false }
     }
 
     @Synchronized fun updateMessageState(context: Context, peerKey: String, id: String, state: String,
@@ -129,14 +129,14 @@ object ChatStore {
             msg.state = state
             writeMessages(file, messages)
             true
-        } catch (e: Exception) { LogManager.e("[CHAT] 状态保存失败: ${e.message}"); false }
+        } catch (e: Exception) { LogManager.e("[CHAT] state save failed: ${e.message}"); false }
     }
 
     @Synchronized fun loadIndex(context: Context,
         owner: ChatIdentity.Snapshot? = ChatIdentity.current(context)): MutableList<Peer> {
         if (owner == null) return mutableListOf()
         return try { readIndex(File(root(context, owner), "index.json")) }
-        catch (e: Exception) { LogManager.e("[CHAT] 索引读取失败: ${e.message}"); mutableListOf() }
+        catch (e: Exception) { LogManager.e("[CHAT] index read failed: ${e.message}"); mutableListOf() }
     }
 
     @Synchronized fun setPeerNickname(context: Context, peerKey: String, nickname: String,
@@ -149,7 +149,7 @@ object ChatStore {
             index.removeAll { it.peerKey == peerKey }
             index.add(old?.copy(nickname = nickname) ?: Peer(peerKey, nickname, "", System.currentTimeMillis(), 0))
             writeIndex(f, index)
-        } catch (e: Exception) { LogManager.e("[CHAT] 昵称保存失败: ${e.message}") }
+        } catch (e: Exception) { LogManager.e("[CHAT] nickname save failed: ${e.message}") }
     }
 
     @Synchronized fun clearUnread(context: Context, peerKey: String,
@@ -158,7 +158,7 @@ object ChatStore {
         try {
             val f = File(root(context, owner), "index.json")
             writeIndex(f, readIndex(f).map { if (it.peerKey == peerKey) it.copy(unread = 0) else it })
-        } catch (e: Exception) { LogManager.e("[CHAT] 未读数保存失败: ${e.message}") }
+        } catch (e: Exception) { LogManager.e("[CHAT] unread save failed: ${e.message}") }
     }
 
     @Synchronized fun cursor(context: Context, owner: ChatIdentity.Snapshot): Long =
@@ -166,7 +166,7 @@ object ChatStore {
 
     @Synchronized fun saveCursor(context: Context, owner: ChatIdentity.Snapshot, cursor: Long): Boolean = try {
         FileSafety.writeAtomic(File(root(context, owner), "cursor.txt"), cursor.toString()); true
-    } catch (e: Exception) { LogManager.e("[CHAT] 游标保存失败: ${e.message}"); false }
+    } catch (e: Exception) { LogManager.e("[CHAT] cursor save failed: ${e.message}"); false }
 
     @Synchronized fun pending(context: Context, owner: ChatIdentity.Snapshot): List<JSONObject> {
         val f = File(root(context, owner), "pending-ciphertext.json")
@@ -181,7 +181,7 @@ object ChatStore {
         val all = pending(context, owner).filterNot { pendingId(it) == pendingId(message) } + message
         val arr = JSONArray(); all.forEach { arr.put(it) }
         FileSafety.writeAtomic(File(root(context, owner), "pending-ciphertext.json"), arr.toString()); true
-    } catch (e: Exception) { LogManager.e("[CHAT] 待解密密文保存失败: ${e.message}"); false }
+    } catch (e: Exception) { LogManager.e("[CHAT] pending ciphertext save failed: ${e.message}"); false }
 
     @Synchronized fun removePending(context: Context, owner: ChatIdentity.Snapshot, message: JSONObject) {
         val file = File(root(context, owner), "pending-ciphertext.json")

@@ -53,7 +53,7 @@ object ChatKeyBackupService {
             val codeViewBlob = ChatKeyBackup.encrypt(normCode.toByteArray(Charsets.UTF_8), password)
 
             if (!ChatApi.uploadKeyBackup(context, pwdBlob, codeBlob, codeHash, KDF_DESC, codeViewBlob, KDF_DESC)) {
-                LogManager.w("[CHAT] 备份上传失败")
+                LogManager.w("[CHAT] key backup upload failed")
                 return null
             }
 
@@ -61,10 +61,10 @@ object ChatKeyBackupService {
             context.getSharedPreferences(PREF, Context.MODE_PRIVATE)
                 .edit().putString(KEY_CODE, code).apply()
 
-            LogManager.log("[CHAT] 私钥备份完成")
+            LogManager.log("[CHAT] private key backup done")
             code
         } catch (e: Exception) {
-            LogManager.e("[CHAT] 备份异常: ${e.message}")
+            LogManager.e("[CHAT] backup error: ${e.message}")
             null
         }
     }
@@ -80,17 +80,17 @@ object ChatKeyBackupService {
     fun restoreWithPassword(context: Context, password: String): Boolean {
         return try {
             val backup = ChatApi.fetchKeyBackup(context) ?: run {
-                LogManager.w("[CHAT] 服务端没有备份")
+                LogManager.w("[CHAT] no backup on server")
                 return false
             }
             val payload = ChatKeyBackup.decrypt(backup.pwdBlob, password)
             if (payload == null) {
-                LogManager.w("[CHAT] 密码错误，解密失败")
+                LogManager.w("[CHAT] wrong password, decrypt failed")
                 return false
             }
             installPayload(context, payload)
         } catch (e: Exception) {
-            LogManager.e("[CHAT] 密码恢复异常: ${e.message}")
+            LogManager.e("[CHAT] password restore error: ${e.message}")
             false
         }
     }
@@ -102,21 +102,21 @@ object ChatKeyBackupService {
         return try {
             val norm = ChatKeyBackup.normalizeCode(code)
             if (!ChatKeyBackup.looksLikeCode(norm)) {
-                LogManager.w("[CHAT] 恢复码格式不对")
+                LogManager.w("[CHAT] recovery code format invalid")
                 return false
             }
             val backup = ChatApi.lookupKeyBackup(context, sha256Hex(norm)) ?: run {
-                LogManager.w("[CHAT] 恢复码不匹配任何备份")
+                LogManager.w("[CHAT] recovery code matches no backup")
                 return false
             }
             val payload = ChatKeyBackup.decrypt(backup.codeBlob, norm)
             if (payload == null) {
-                LogManager.w("[CHAT] 恢复码错误，解密失败")
+                LogManager.w("[CHAT] wrong recovery code, decrypt failed")
                 return false
             }
             installPayload(context, payload)
         } catch (e: Exception) {
-            LogManager.e("[CHAT] 恢复码恢复异常: ${e.message}")
+            LogManager.e("[CHAT] recovery code restore error: ${e.message}")
             false
         }
     }
@@ -148,7 +148,7 @@ object ChatKeyBackupService {
             }
         }
 
-        LogManager.log("[CHAT] 私钥恢复成功")
+        LogManager.log("[CHAT] private key restored")
         return true
     }
 
@@ -169,7 +169,7 @@ object ChatKeyBackupService {
             if (!ChatKeyBackup.looksLikeCode(norm)) return null
             norm
         } catch (e: Exception) {
-            LogManager.e("[CHAT] 回看恢复码失败: " + e.message)
+            LogManager.e("[CHAT] reveal recovery code failed: " + e.message)
             null
         }
     }

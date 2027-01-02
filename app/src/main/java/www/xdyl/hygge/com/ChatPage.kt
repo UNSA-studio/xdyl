@@ -99,7 +99,7 @@ object ChatPage {
                         if (value.isNotEmpty()) { rememberAvatar(username, value); result = value }
                     }
                 }
-            } catch (e: Exception) { LogManager.w("[CHAT] 取头像失败 ${e.message}") }
+            } catch (e: Exception) { LogManager.w("[CHAT] avatar fetch failed ${e.message}") }
             finally {
                 val waiters = synchronized(avatarLoading) {
                     avatarLoading.remove(username)
@@ -129,7 +129,7 @@ object ChatPage {
                             val outcome = try {
                                 pullMessages(act, "")
                             } catch (e: Exception) {
-                                LogManager.w("[CHAT] 列表同步失败：${e.message}")
+                                LogManager.w("[CHAT] list sync failed: ${e.message}")
                                 PullOutcome(false, false)
                             }
                             if (outcome.updated) {
@@ -277,7 +277,7 @@ object ChatPage {
                         } else {
                             ChatApi.deleteCompatKey(activity)
                         }
-                    } catch (e: Exception) { LogManager.w("[CHAT] 兼容性开关同步失败: ${e.message}") }
+                    } catch (e: Exception) { LogManager.w("[CHAT] compat switch sync failed: ${e.message}") }
                 }.start()
             }
         }
@@ -465,9 +465,9 @@ object ChatPage {
                         val (name, registered) = info
                         if (registered) {
                             ChatStore.setPeerNickname(activity, key, name)
-                            LogManager.i("[CHAT] 解析玩家 $key -> $name")
+                            LogManager.i("[CHAT] resolve player $key -> $name")
                         } else {
-                            LogManager.w("[CHAT] 玩家 $key 未注册")
+                            LogManager.w("[CHAT] player $key not registered")
                         }
                     }
                 }.start()
@@ -694,7 +694,7 @@ object ChatPage {
             val stale = ChatStore.loadMessages(activity, peerKey, owner)
                 .filter { it.outgoing && it.state == "pending" }
             if (stale.isEmpty()) return
-            LogManager.w("[CHAT] 发现 ${stale.size} 条遗留 pending，开始重发")
+            LogManager.w("[CHAT] found ${stale.size} stale pending, retrying")
             Thread {
                 var changed = false
                 stale.forEach { m ->
@@ -709,14 +709,14 @@ object ChatPage {
                             val cipher = ChatCrypto.encrypt(key, m.text)
                             val (sent, err) = ChatApi.send(activity, myName, peerKey, m.id, cipher, m.time)
                             ChatStore.updateMessageState(activity, peerKey, m.id, if (sent) "sent" else "failed", owner)
-                            LogManager.log("[CHAT] 重发 ${m.id.take(8)} => $sent ($err)")
+                            LogManager.log("[CHAT] resend ${m.id.take(8)} => $sent ($err)")
                             changed = true
                             sent
                         }
                     } catch (e: Exception) {
                         ChatStore.updateMessageState(activity, peerKey, m.id, "failed", owner)
                         changed = true
-                        LogManager.w("[CHAT] 重发异常：${e.message}")
+                        LogManager.w("[CHAT] resend error: ${e.message}")
                         false
                     }
                     if (!ok && !NetState.isOnline(activity)) return@Thread
@@ -788,7 +788,7 @@ object ChatPage {
                         err == "NETWORK" -> "网络不通（ECH 与备用通道都失败了）"
                         else -> "发送失败：" + err
                     }
-                    LogManager.w("[CHAT] 发送失败：" + err)
+                    LogManager.w("[CHAT] send failed: " + err)
                     // 弹窗必须在主线程创建（这里在 Thread 里跑，之前漏了 runOnUiThread 会崩）
                     activity.runOnUiThread { AppDialogs.tip(activity, "消息未发出", tip) }
                 }
@@ -1009,7 +1009,7 @@ object ChatPage {
                 if (key == null) {
                     ChatStore.updateMessageState(activity, peerKey, m.id, "failed", owner)
                     val why = lastKeyError.ifBlank { "无法建立会话密钥" }
-                    LogManager.w("[CHAT] 重试失败（协商）：" + why)
+                    LogManager.w("[CHAT] retry failed (negotiate): " + why)
                     activity.runOnUiThread {
                         if (ChatIdentity.isCurrent(activity, owner)) {
                             AppDialogs.tip(activity, "重试失败", why)
@@ -1029,7 +1029,7 @@ object ChatPage {
                         err == "NETWORK" -> "网络不通（ECH 与备用通道都失败了）"
                         else -> "发送失败：" + err
                     }
-                    LogManager.w("[CHAT] 重试失败（发送）：" + err)
+                    LogManager.w("[CHAT] retry failed (send): " + err)
                     activity.runOnUiThread {
                         if (ChatIdentity.isCurrent(activity, owner)) {
                             AppDialogs.tip(activity, "重试失败", tip)
@@ -1041,7 +1041,7 @@ object ChatPage {
                 }
             } catch (e: Exception) {
                 ChatStore.updateMessageState(activity, peerKey, m.id, "failed", owner)
-                LogManager.e("[CHAT] 重试异常：" + e.message)
+                LogManager.e("[CHAT] retry error: " + e.message)
                 activity.runOnUiThread { renderChatList() }
             }
         }.start()
@@ -1123,7 +1123,7 @@ object ChatPage {
         val uploaded = ChatApi.uploadKey(activity, myId, ChatCrypto.publicKeyBase64())
         if (!uploaded) {
             lastKeyError = "本机公钥登记失败（服务端拒绝），请稍后重试"
-            LogManager.w("[CHAT] 本机公钥登记失败：$peerKey 之前的上传被拒")
+            LogManager.w("[CHAT] local key register failed: $peerKey previous upload rejected")
         }
         val peerPub = ChatApi.fetchPeerKey(activity, peerKey)
         // 诊断：把对端公钥的真实长度与前缀记下来。
@@ -1137,13 +1137,13 @@ object ChatPage {
                 val head = raw.take(12).joinToString("") { String.format("%02x", it) }
                 "len=" + raw.size + " head=" + head
             } catch (e: Exception) { "base64 解码失败" }
-            LogManager.d("[CHAT] 对端 " + peerKey + " 公钥曲线 " + curve)
-            LogManager.d("[CHAT] 对端 " + peerKey + " 公钥(SPKI) " + peerPub)
-            LogManager.d("[CHAT] 本机公钥(SPKI) " + runCatching { ChatCrypto.publicKeyBase64() }.getOrNull())
+            LogManager.d("[CHAT] peer " + peerKey + " public key curve " + curve)
+            LogManager.d("[CHAT] peer " + peerKey + " public key (SPKI) " + peerPub)
+            LogManager.d("[CHAT] local public key (SPKI) " + runCatching { ChatCrypto.publicKeyBase64() }.getOrNull())
         }
         if (peerPub == null) {
             lastKeyError = "对端账号 $peerKey 未在私聊服务端登记，或账号名写错了（列表里显示的名字不是账号名）"
-            LogManager.w("[CHAT] 对端 $peerKey 公钥不存在（404）")
+            LogManager.w("[CHAT] peer $peerKey public key not found (404)")
             return null
         }
         if (!ChatIdentity.isCurrent(activity, owner)) { lastKeyError = "登录状态已切换"; return null }
@@ -1153,11 +1153,11 @@ object ChatPage {
             // 这里最常见的就是"对端还是 P-256、本机已经是 X25519"。
             // 以前异常被 runCatching 吞掉，用户只看到误导性的 404 弹窗。
             lastKeyError = e.message ?: "协商失败"
-            LogManager.w("[CHAT] 与 $peerKey 协商失败：${e.message}")
+            LogManager.w("[CHAT] negotiate with $peerKey failed: ${e.message}")
             null
         } ?: return null
         ChatCrypto.cacheKey(peerKey, key, owner.scope)
-        LogManager.d("[CHAT] 会话密钥指纹 ${ChatCrypto.fingerprint(key)}（对端 $peerKey）")
+        LogManager.d("[CHAT] session key fingerprint ${ChatCrypto.fingerprint(key)} (peer $peerKey )")
         return key
     }
 
@@ -1225,7 +1225,7 @@ object ChatPage {
                 }
                 return PullOutcome(true, updated)
             } catch (e: Exception) {
-                LogManager.w("[CHAT] 同步未完成，游标/待重试密文保留: ${e.message}")
+                LogManager.w("[CHAT] sync incomplete, cursor/pending kept: ${e.message}")
                 return PullOutcome(false, false)
             }
         } finally { pullLock.unlock() }

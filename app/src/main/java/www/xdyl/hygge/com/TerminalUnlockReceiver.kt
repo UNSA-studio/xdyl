@@ -93,11 +93,11 @@ import java.security.MessageDigest
             val savedChallenge = prefs.getString("terminal_challenge", null) ?: return
             val expireAt = prefs.getLong("terminal_challenge_expire", 0L)
             if (c != savedChallenge || System.currentTimeMillis() > expireAt) {
-                LogManager.e("[CHAT] 存储开关：挑战码无效或已过期")
+                LogManager.e("[CHAT] storage toggle: challenge invalid or expired")
                 return
             }
             if (r != sha256(c + context.packageName + internalSalt())) {
-                LogManager.e("[CHAT] 存储开关：应答码错误")
+                LogManager.e("[CHAT] storage toggle: response code wrong")
                 return
             }
             val enable = action == "www.xdyl.hygge.com.ENABLE_CHAT_PUBLIC"
@@ -106,7 +106,7 @@ import java.security.MessageDigest
                 .remove("terminal_challenge")
                 .remove("terminal_challenge_expire")
                 .commit()
-            LogManager.i("[CHAT] 存储位置已切为" + (if (enable) "公开目录 /sdcard/NebulaUpdater/chat" else "私有目录 filesDir/chat"))
+            LogManager.i("[CHAT] storage location switched to" + (if (enable) "public dir /sdcard/NebulaUpdater/chat" else "private dir filesDir/chat"))
             return
         }
 

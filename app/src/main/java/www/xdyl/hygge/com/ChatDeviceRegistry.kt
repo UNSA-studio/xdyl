@@ -83,12 +83,12 @@ object ChatDeviceRegistry {
             .put("platform", "android")
             .put("app_version", appVersion(context))
         ) ?: run {
-            LogManager.w("[CHAT] 设备登记请求失败（网络）")
+            LogManager.w("[CHAT] device register request failed (network)")
             return false
         }
 
         if (!r.optBoolean("ok", false)) {
-            LogManager.w("[CHAT] 设备登记被拒: " + r.optString("error", "unknown"))
+            LogManager.w("[CHAT] device register rejected: " + r.optString("error", "unknown"))
             return false
         }
 
@@ -102,7 +102,7 @@ object ChatDeviceRegistry {
 
         prefs.edit().putBoolean(KEY_REGISTERED, true).apply()
         sRegisteredSession = true
-        LogManager.log("[CHAT] 设备登记完成 platform=android base=$base")
+        LogManager.log("[CHAT] device register done platform=android base=$base")
         return true
     }
 }
