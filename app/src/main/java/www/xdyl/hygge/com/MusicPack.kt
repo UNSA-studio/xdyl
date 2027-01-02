@@ -19,7 +19,7 @@ import kotlin.random.Random
  * 每日歌曲：音乐包下载 / 7z 解压 / 每日选歌
  *
  * 音乐包由 VPS 8090 下载专区提供（明文 HTTP，不经 Cloudflare，无 SNI 问题）：
- *   http://160.202.237.166:8090/music_pack.7z
+ *   http://38.246.253.237:8090/music_pack.7z
  *
  * 注意：8090 是 VPS 侧 gpusc_web.py（Python SimpleHTTP），v7 起启用鉴权：
  *   - 需要 header：`Authorization: Bearer <music_pack.7z.pass 里的专用口令>`
@@ -31,7 +31,7 @@ import kotlin.random.Random
  */
 object MusicPack {
 
-    const val URL = "http://160.202.237.166:8090/music_pack.7z"
+    const val URL = "http://38.246.253.237:8090/music_pack.7z"
     const val ARCHIVE_SIZE = 234163017L
 
     /** 稀有曲目关键字（概率 0.01%） */
