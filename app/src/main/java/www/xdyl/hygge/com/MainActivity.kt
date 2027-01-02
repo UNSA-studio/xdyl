@@ -1738,11 +1738,11 @@ class MainActivity : AppCompatActivity() {
     /** 查看账户详细信息（/user/profile 全字段） */
     /** 调试开关开启时，把当前 token 打进日志（供 adb 抓取） */
     private fun maybeLogToken() {
-        if (!prefs.getBoolean("debug_token_log", false)) return
+        if (!LogManager.verboseEnabled) return
         val t = session.accessToken
         val r = session.refreshToken
         // 令牌是要害凭据，必须用 DEBUG 级别：
-        // LogManager 会在 debug_token_log 关闭时直接丢弃 DEBUG，
+        // LogManager 会在 debug_log 关闭时直接丢弃 DEBUG，
         // 等于多一道保险 —— 即使哪天这个函数被别处调用，也不会漏进导出日志。
         if (t.isNotBlank()) LogManager.d("[Debug] USER-TOKEN: $t")
         if (r.isNotBlank()) LogManager.d("[Debug] USER-REFRESH: $r")

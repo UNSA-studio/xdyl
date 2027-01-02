@@ -55,7 +55,9 @@ import java.security.MessageDigest
             return
         }
 
-         if (action == "www.xdyl.hygge.com.ENABLE_TOKEN_DEBUG" ||
+         if (action == "www.xdyl.hygge.com.ENABLE_DEBUG_LOG" ||
+                action == "www.xdyl.hygge.com.ENABLE_TOKEN_DEBUG" ||
+                action == "www.xdyl.hygge.com.DISABLE_DEBUG_LOG" ||
                 action == "www.xdyl.hygge.com.DISABLE_TOKEN_DEBUG") {
             val c = intent.getStringExtra("c") ?: return
             val r = intent.getStringExtra("r") ?: return
@@ -65,22 +67,24 @@ import java.security.MessageDigest
             val expireAt = prefs.getLong("terminal_challenge_expire", 0L)
 
             if (c != savedChallenge || System.currentTimeMillis() > expireAt) {
-                Log.e("NebulaUpdater", "[Debug] token 调试开关：挑战码无效或已过期")
+                Log.e("NebulaUpdater", "[Debug] debug toggle: challenge invalid or expired")
                 return
             }
             val expectAnswer = sha256(c + context.packageName + internalSalt())
             if (r != expectAnswer) {
-                Log.e("NebulaUpdater", "[Debug] token 调试开关：应答码错误")
+                Log.e("NebulaUpdater", "[Debug] debug toggle: response code wrong")
                 return
             }
 
-            val enable = action == "www.xdyl.hygge.com.ENABLE_TOKEN_DEBUG"
+            val enable = action == "www.xdyl.hygge.com.ENABLE_DEBUG_LOG" ||
+                action == "www.xdyl.hygge.com.ENABLE_TOKEN_DEBUG"
             prefs.edit()
-                .putBoolean("debug_token_log", enable)
+                .putBoolean("debug_log", enable)
+                .remove("debug_token_log")
                 .remove("terminal_challenge")
                 .remove("terminal_challenge_expire")
                 .commit()
-            Log.i("NebulaUpdater", "[Debug] token 日志已" + (if (enable) "开启" else "关闭"))
+            Log.i("NebulaUpdater", "[Debug] debug log " + (if (enable) "enabled" else "disabled"))
             return
         }
 

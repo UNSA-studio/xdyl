@@ -55,18 +55,25 @@ object LogManager {
      *
      *   2) 带挑战码 + 应答码打开（应答码 = sha256(挑战码 + 包名 + salt)）
      *      adb shell am broadcast -n www.xdyl.hygge.com/.TerminalUnlockReceiver \
-     *        -a www.xdyl.hygge.com.ENABLE_TOKEN_DEBUG --es c "<挑战码>" --es r "<应答码>"
+     *        -a www.xdyl.hygge.com.ENABLE_DEBUG_LOG --es c "<挑战码>" --es r "<应答码>"
      *
-     * 关闭用 DISABLE_TOKEN_DEBUG，参数同上。
+     * 关闭用 DISABLE_DEBUG_LOG，参数同上。
      *
      * 为什么不用 UI 开关：详细日志会包含密钥材料，做成界面开关等于任何拿到手机的人
      * 点一下就能导出私钥，端到端加密的保护就被拆掉了。挑战码 30 分钟过期、
      * 且需要持有 adb 权限才拿得到，这才是密钥诊断该有的门槛。
      */
+    /** 全局唯一的 debug 开关（pref key: debug_log） */
     val verboseEnabled: Boolean
         get() = try {
-            App.ctx.getSharedPreferences("xdyl_settings", Context.MODE_PRIVATE)
-                .getBoolean("debug_token_log", false)
+            val sp = App.ctx.getSharedPreferences("xdyl_settings", Context.MODE_PRIVATE)
+            if (sp.contains("debug_log")) sp.getBoolean("debug_log", false)
+            else {
+                // 兼容旧键 debug_token_log，读到后迁移到 debug_log
+                val legacy = sp.getBoolean("debug_token_log", false)
+                if (legacy) sp.edit().putBoolean("debug_log", true).remove("debug_token_log").apply()
+                legacy
+            }
         } catch (e: Throwable) {
             false
         }
@@ -222,7 +229,6 @@ object LogManager {
         if (wifiAdbEnabled && deviceIp != null) {
             sb.appendLine("adb device: ${deviceIp}:${devicePort}")
         }
-        sb.appendLine("debug: " + (if (verboseEnabled) "ENABLED" else "DISABLED") + " (adb toggle debug_token_log)")
         val hist = historyFiles()
         if (hist.isNotEmpty()) {
             sb.appendLine("history dir: ${logDir?.absolutePath ?: "-"} (keep ${RETENTION_DAYS} days)")

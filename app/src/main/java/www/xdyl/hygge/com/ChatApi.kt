@@ -346,7 +346,7 @@ object ChatApi {
 
             LogManager.w("[CHAT] " + method + " " + PLATFORM_PREFIX + path + " @" + shortEp(ep) + " (" + via + ") -> " + code + " " + text.take(160))
 
-            // 请求流水走 DEBUG：受 adb 挑战码开关（debug_token_log）控制。
+            // 请求流水走 DEBUG：受 adb 挑战码开关（debug_log）控制。
             // 开关关着时不记录任何请求细节，也就不会进导出日志。
             LogManager.d("[CHAT] " + method + " " + PLATFORM_PREFIX + path + " @" + shortEp(ep)
                     + " via=" + via + " code=" + code)
