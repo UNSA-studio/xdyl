@@ -338,6 +338,8 @@ class MainActivity : AppCompatActivity() {
         }
         // 底部导航切换
         binding.bottomNav.setOnItemSelectedListener { item ->
+            // 切出社区页时，发帖按钮必须一并收起，否则会“挂在”其它页面上
+            if (item.itemId != R.id.nav_community) hideForumFab()
             when (item.itemId) {
                 R.id.nav_home -> { binding.viewFlipper.displayedChild = 0; prefs.edit().putInt("last_page", 0).apply(); true }
                 R.id.nav_community -> { binding.viewFlipper.displayedChild = 1; prefs.edit().putInt("last_page", 1).apply(); ensureCommunityLoaded(); true }
@@ -496,12 +498,14 @@ class MainActivity : AppCompatActivity() {
         choreographer.postFrameCallback(lyricFrameCallback)
         if (cardSourcePath.isNotEmpty()) startLyricTicker()
         ChatPage.resumeIfVisible()
+        if (session.isLoggedIn) startUnreadPolling()
     }
 
     override fun onStop() {
         android.view.Choreographer.getInstance().removeFrameCallback(lyricFrameCallback)
         handler.removeCallbacks(lyricTicker)
         ChatPage.stopConversationAutoRefresh()
+        stopUnreadPolling()
         super.onStop()
     }
 
@@ -1427,6 +1431,8 @@ class MainActivity : AppCompatActivity() {
         }
         active.alpha = 1f
 
+        // 进入功能页时隐藏发帖按钮（只属于论坛 Tab）
+        communityBinding.fabNewPost.visibility = View.GONE
         communityBinding.communityRecycler.visibility = View.GONE
         communityBinding.communityEmpty.visibility = View.GONE
         communityBinding.communityProgress.visibility = View.GONE
@@ -1456,6 +1462,11 @@ class MainActivity : AppCompatActivity() {
     private fun showCommunityList() {
         communityBinding.featureScroll.visibility = View.GONE
         communityBinding.communityRecycler.visibility = View.VISIBLE
+    }
+
+    /** 离开社区页（切到底部其它 tab）时也收起发帖按钮 */
+    private fun hideForumFab() {
+        communityBinding.fabNewPost.visibility = View.GONE
     }
 
     private fun loadCommunityTab(key: String) {
@@ -1640,8 +1651,12 @@ class MainActivity : AppCompatActivity() {
                     if (!session.isLoggedIn || session.sessionId != profileOwner) return@launch
                     val data = root.optJSONObject("data")
                     // 头像：avatar 是文件名，解析为 /user/avatar/{filename}
-                    data?.optString("avatar", "")?.takeIf { it.isNotBlank() }?.let { av ->
+                    val av = data?.optString("avatar", "") ?: ""
+                    if (av.isNotBlank()) {
                         AvatarLoader.load(profileBinding.ivAvatar, av)
+                    } else {
+                        // 无头像时回到默认人形图标，同时清掉旧图，避免残留方图
+                        profileBinding.ivAvatar.setImageResource(R.drawable.ic_person)
                     }
                     // 遍历所有键，找出「含 qq 且值有效」的字段
                     var qq = ""
@@ -1792,14 +1807,44 @@ class MainActivity : AppCompatActivity() {
             try {
                 val root = LoadingOverlay.quiet { api.get("/user/profile") }
                 val data = root.optJSONObject("data") ?: root
+                // 字段中文标签（原来直接打印 JSON key，全是英文，看不懂）
+                val label = mapOf(
+                    "id" to "用户 ID",
+                    "username" to "用户名",
+                    "nickname" to "昵称",
+                    "email" to "邮箱",
+                    "avatar" to "头像",
+                    "bio" to "个人简介",
+                    "coins" to "喵币",
+                    "exp" to "经验值",
+                    "level" to "等级",
+                    "next_level_exp" to "升级所需经验",
+                    "role" to "角色",
+                    "title" to "当前称号",
+                    "theme_color" to "主题色",
+                    "qq_bound" to "已绑定 QQ",
+                    "created_at" to "注册时间",
+                    "last_login" to "上次登录",
+                    "playtime" to "游玩时长"
+                )
                 val sb = StringBuilder()
-                val keys = data.keys()
-                while (keys.hasNext()) {
-                    val k = keys.next()
-                    val v = data.opt(k)?.toString() ?: ""
-                    if (v.isBlank() || v == "null" || v == "{}" || v == "[]") continue
-                    sb.append("• ").append(k).append("：").append(v).append("\n\n")
+                // 重要的先摆前面 → 等级 / 简介 / 喵币 / 称号
+                val priority = listOf("level", "exp", "next_level_exp", "bio", "coins", "title",
+                    "username", "nickname", "email", "role", "qq_bound", "created_at", "last_login", "id")
+                val done = mutableSetOf<String>()
+                fun appendKey(k: String) {
+                    if (!done.add(k)) return
+                    val v = data.opt(k)?.toString()?.trim() ?: ""
+                    if (v.isBlank() || v == "null" || v == "{}" || v == "[]") return
+                    val shown = when (k) {
+                        "qq_bound" -> if (v == "true") "是" else "否"
+                        else -> v
+                    }
+                    sb.append("• ").append(label[k] ?: k).append("：").append(shown).append("\n\n")
                 }
+                priority.forEach { appendKey(it) }
+                val keys = data.keys()
+                while (keys.hasNext()) appendKey(keys.next())
                 if (sb.isEmpty()) sb.append("（暂无数据）")
                 www.xdyl.hygge.com.appearance.UiDialogBuilder(this@MainActivity, R.style.DialogAnimation)
                     .setTitle("账户详细信息")
@@ -1961,6 +2006,39 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** 刷新「我的通知」按钮上的未读数徽标 */
+    private fun refreshUnreadBadge(count: Int) {
+        profileBinding.btnNotifications.text = if (count > 0) "我的通知（" + count + "）" else "我的通知"
+    }
+
+    private var unreadHandler: android.os.Handler? = null
+    private var unreadTick = 0
+    private val unreadPollTask = object : Runnable {
+        override fun run() {
+            if (session.isLoggedIn && !isFinishing && !isDestroyed) {
+                scope.launch {
+                    runCatching { LoadingOverlay.quiet { api.notificationsUnread() } }.onSuccess { u ->
+                        val c = u.optInt("count", u.optJSONObject("data")?.optInt("count", 0) ?: 0)
+                        refreshUnreadBadge(c)
+                    }
+                }
+            }
+            unreadHandler?.postDelayed(this, 30_000L)
+        }
+    }
+
+    /** 启动未读通知轮询（每 30 秒，对齐官方客户端） */
+    private fun startUnreadPolling() {
+        stopUnreadPolling()
+        unreadHandler = android.os.Handler(android.os.Looper.getMainLooper())
+        unreadHandler?.post(unreadPollTask)
+    }
+
+    private fun stopUnreadPolling() {
+        unreadHandler?.removeCallbacks(unreadPollTask)
+        unreadHandler = null
+    }
+
     private fun showNotifications() {
         if (!session.isLoggedIn) {
             Toast.makeText(this, "请先登录", Toast.LENGTH_SHORT).show()
@@ -1980,14 +2058,24 @@ class MainActivity : AppCompatActivity() {
                     sb.append("• ").append(api.firstString(o, "title", "content") ?: "").append("\n")
                     if (sb.length > 800) { sb.append("..."); break }
                 }
+                // 与服务端契约：POST /notifications/read {all:true} 才会全部标记已读；
+                // 参数不匹配时服务端返回 200 但不会改任何记录。
+                // 另外打开通知窗口后应立即标记已读（官方客户端行为），而不是等点按钮。
                 MaterialAlertDialogBuilder(this@MainActivity, R.style.DialogAnimation)
                     .setTitle("我的通知")
                     .setMessage(if (sb.isBlank()) "暂无通知" else sb.toString())
                     .setPositiveButton("标记已读") { _, _ ->
-                        scope.launch { runCatching { LoadingOverlay.quiet { api.post("/notifications/read") } } }
+                        scope.launch {
+                            runCatching { LoadingOverlay.quiet { api.post("/notifications/read", JSONObject().put("all", true)) } }
+                            refreshUnreadBadge(0)
+                        }
                     }
                     .setNegativeButton("关闭", null)
                     .show()
+                scope.launch {
+                    runCatching { LoadingOverlay.quiet { api.post("/notifications/read", JSONObject().put("all", true)) } }
+                    refreshUnreadBadge(0)
+                }
             } catch (e: Exception) {
                 Toast.makeText(this@MainActivity, "通知加载失败：" + e.message, Toast.LENGTH_LONG).show()
             }

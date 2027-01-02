@@ -531,9 +531,28 @@ object FeatureDialogs {
     fun renderMemorialsPage(activity: AppCompatActivity, container: LinearLayout) =
         renderPage(activity, container, "纪念堂", "/memorials")
 
-    /** 我的物品（页面） */
+    /** 我的物品（页面）
+     *  /user/items 返回 {data:{items:[{id, item_id, item_name, code, price, status, created_at}]}}
+     *  之前用通用 mapper 把标题取成了数字 id（出现「26」这种条目），这里按真实字段写。
+     */
     fun renderMyItemsPage(activity: AppCompatActivity, container: LinearLayout) =
-        renderPage(activity, container, "我的物品", "/user/items")
+        renderPage(activity, container, "我的物品", "/user/items") { o ->
+            val name = firstNonBlank(o, "item_name", "name", "title")
+                ?: (o.optInt("item_id", 0).let { if (it > 0) "物品 #$it" else "兑换码物品" })
+            val code = firstNonBlank(o, "code", "redeem_code", "key") ?: ""
+            val price = o.optInt("price", -1)
+            val status = firstNonBlank(o, "status", "state") ?: ""
+            val created = firstNonBlank(o, "created_at", "time", "date") ?: ""
+            val sub = buildString {
+                if (status.isNotBlank()) append(if (status == "unused" || status == "available") "未使用" else status)
+                if (price >= 0) { if (isNotEmpty()) append(" · "); append("价格 ").append(price).append(" 喵币") }
+                if (created.isNotBlank()) { if (isNotEmpty()) append(" · "); append(created.take(19)) }
+            }
+            val action: (() -> Unit)? = if (code.isNotBlank()) ({
+                Toast.makeText(activity, "兑换码：$code", Toast.LENGTH_LONG).show()
+            }) else null
+            Triple(name, sub, action)
+        }
 
     // ==================== 第一批新功能 ====================
 
@@ -660,10 +679,17 @@ object FeatureDialogs {
         container.addView(listCol)
 
         fun fmtCents(v: Long): String = String.format(java.util.Locale.US, "%.2f", v / 100.0)
+        fun sectionTitle(s: String) = textView(activity, s, 15f, 0xFFA0C4FF.toInt(), bold = true).apply {
+            setPadding(0, dp(activity, 8), 0, dp(activity, 4))
+        }
+        fun muted(s: String) = textView(activity, s, 12f, 0xFF9AA0A6.toInt()).apply {
+            setPadding(0, 0, 0, dp(activity, 8))
+        }
 
+        /** 旧版 /market/preview 回退结构 */
         fun renderOld(arr: JSONArray?) {
             if (arr == null || arr.length() == 0) {
-                listCol.addView(textView(activity, "暂无行情数据", 13f, 0xFF9AA0A6.toInt()))
+                listCol.addView(muted("暂无行情数据"))
                 return
             }
             for (i in 0 until arr.length()) {
@@ -678,14 +704,16 @@ object FeatureDialogs {
             }
         }
 
+        /** 新版 /game/market：{trading, stocks[], corps[], shop:{categories[], items[]}, shop_error, ts} */
         fun renderNew(market: JSONObject) {
             val data = market.optJSONObject("data") ?: market
             val trading = data.optBoolean("trading", false)
-            // 股票
+
+            // ── 上市公司行情 ──
+            listCol.addView(sectionTitle("📈 上市公司行情"))
             val stocks = data.optJSONArray("stocks")
-            listCol.addView(textView(activity, "📈 股票行情", 15f, 0xFFA0C4FF.toInt(), bold = true))
             if (stocks == null || stocks.length() == 0) {
-                listCol.addView(textView(activity, "还没有公司上市", 13f, 0xFF9AA0A6.toInt()))
+                listCol.addView(muted("还没有公司上市。游戏内公司执行 /corp ipo <价格> <股数> 后，这里就有行情。"))
             } else {
                 for (i in 0 until stocks.length()) {
                     val o = stocks.optJSONObject(i) ?: continue
@@ -695,36 +723,72 @@ object FeatureDialogs {
                     val bps = o.optLong("change_bps", 0L)
                     val vol = o.optLong("volume_today", 0L)
                     val pct = String.format(java.util.Locale.US, "%.2f", bps / 100.0)
-                    val sub = "现价 ${fmtCents(last)} · 今开 ${fmtCents(open)} · ${if (bps >= 0) "+" else ""}$pct% · 量 $vol"
+                    val sub = "现价 ${fmtCents(last)} · 今开 ${fmtCents(open)} · ${if (bps >= 0) "+" else ""}$pct% · 今日量 $vol"
                     listCol.addView(makeCard(activity, nm, sub, null))
                 }
             }
-            // 物价市场
-            listCol.addView(textView(activity, "🛒 物价市场", 15f, 0xFFA0C4FF.toInt(), bold = true).apply {
-                setPadding(0, dp(activity, 8), 0, 0)
-            })
+
+            // ── 公司名录（之前漏了）──
+            listCol.addView(sectionTitle("🏢 公司名录"))
+            val corps = data.optJSONArray("corps")
+            if (corps == null || corps.length() == 0) {
+                listCol.addView(muted("还没有公司。游戏内输入 /corp create <名字> <金额> 即可成立第一家公司。"))
+            } else {
+                for (i in 0 until corps.length()) {
+                    val o = corps.optJSONObject(i) ?: continue
+                    val nm = o.optString("name", "公司")
+                    val owner = o.optString("owner", "").ifBlank {
+                        o.optString("owner_uuid", "").take(8).let { if (it.isNotEmpty()) "$it…" else "未知" }
+                    }
+                    val cap = o.optLong("capital", 0L)
+                    val members = o.optLong("members", 0L)
+                    listCol.addView(makeCard(activity, nm,
+                        "老板 $owner · 实缴 ${fmtCents(cap)} 星 · 成员 $members 人", null))
+                }
+            }
+
+            // ── 物价市场（系统收购/出售价）──
+            listCol.addView(sectionTitle("🛒 物价市场"))
             val shopError = data.optString("shop_error", "")
             val shopObj = data.optJSONObject("shop")
             val shopArr = shopObj?.optJSONArray("items") ?: data.optJSONArray("items")
             if (shopError.isNotBlank()) {
                 listCol.addView(textView(activity, "物价行情暂不可用：$shopError", 13f, 0xFFE57373.toInt()))
             } else if (shopArr == null || shopArr.length() == 0) {
-                listCol.addView(textView(activity, "暂无可交易物品", 13f, 0xFF9AA0A6.toInt()))
+                listCol.addView(muted("暂无可交易物品"))
             } else {
                 for (i in 0 until shopArr.length()) {
                     val o = shopArr.optJSONObject(i) ?: continue
-                    val nm = o.optString("name", "物品")
+                    val nm = o.optString("name", o.optString("key", "物品"))
+                    val catName = o.optString("category_name", "")
                     val ask = o.optLong("ask", 0L)
                     val bid = o.optLong("bid", 0L)
+                    val mid = o.optLong("mid", 0L)
                     val stock = o.optLong("stock", 0L)
                     val bps = o.optLong("change_bps", 0L)
                     val pct = String.format(java.util.Locale.US, "%.2f", bps / 100.0)
-                    val sub = "买入 ${fmtCents(ask)} · 卖出 ${fmtCents(bid)} · 库存 $stock · ${if (bps >= 0) "+" else ""}$pct%"
+                    val sub = buildString {
+                        if (catName.isNotBlank()) append(catName).append(" · ")
+                        append("买入 ${fmtCents(ask)} · 卖出 ${fmtCents(bid)} · 均价 ${fmtCents(mid)} · 库存 $stock · ${if (bps >= 0) "+" else ""}$pct%")
+                    }
                     listCol.addView(makeCard(activity, nm, sub, null))
                 }
             }
+            // 分类汇总（categories）——官方页面把它作为筛选，这里做成一行提示
+            val cats = shopObj?.optJSONArray("categories")
+            if (cats != null && cats.length() > 0) {
+                val parts = mutableListOf<String>()
+                for (i in 0 until cats.length()) {
+                    val c = cats.optJSONObject(i) ?: continue
+                    val cn = c.optString("name", c.optString("key", ""))
+                    if (cn.isNotBlank()) parts.add("$cn(${c.optInt("enabled", 0)})")
+                }
+                if (parts.isNotEmpty()) {
+                    listCol.addView(muted("分类：" + parts.joinToString("  ")))
+                }
+            }
             if (!trading) {
-                listCol.addView(textView(activity, "🔒 行情预览版：交易通道上线后开放下单", 12f, 0xFF9AA0A6.toInt()))
+                listCol.addView(textView(activity, "🔒 行情预览版：交易通道上线后开放下单（游戏内 /stock、/shop 不受影响）", 12f, 0xFF9AA0A6.toInt()))
             }
         }
 
@@ -746,7 +810,7 @@ object FeatureDialogs {
                     }
                     removeAllViewsFaded(listCol)
                     val data = market.opt("data")
-                    if (data is JSONObject && (data.has("stocks") || data.has("shop") || data.has("items"))) {
+                    if (data is JSONObject && (data.has("stocks") || data.has("shop") || data.has("items") || data.has("corps"))) {
                         renderNew(market)
                     } else {
                         renderOld(toArray(market))
@@ -1521,7 +1585,8 @@ object FeatureDialogs {
             .setNeutralButton("发送验证码") { _, _ ->
                 val em = etEmail.text.toString().trim()
                 if (em.isNotEmpty()) {
-                    postJsonThen(activity, "/send-verify-code", JSONObject().put("email", em), "发送验证码", null)
+                    // 忘记密码流程用 /forgot-password（官方客户端）；/send-verify-code 是注册/改用户名用的
+                    postJsonThen(activity, "/forgot-password", JSONObject().put("email", em), "发送验证码", null)
                 } else {
                     Toast.makeText(activity, "请先填写邮箱", Toast.LENGTH_SHORT).show()
                 }
@@ -1536,7 +1601,8 @@ object FeatureDialogs {
                 }
                 postJsonThen(
                     activity, "/reset-password",
-                    JSONObject().put("email", em).put("code", code).put("password", np),
+                    // 官方客户端用的字段名是 new_password（不是 password）
+                    JSONObject().put("email", em).put("code", code).put("new_password", np),
                     "重置密码", null
                 )
             }
@@ -1654,7 +1720,9 @@ object FeatureDialogs {
                         val o = presets.optJSONObject(i) ?: continue
                         val name = titleRaw(o)
                         val price = o.optInt("price", 0)
-                        listCol.addView(makeCardWithAction(activity, stripTitleColors(name), "喵喵币 " + price, "购买", {
+                        // 传原文（带 &#RRGGBB / &a 色码）→ textView 内部 RichText.apply 会渲染颜色；
+                        // 之前传的是 stripTitleColors(name)，把色码全剥了，所以颜色不显示。
+                        listCol.addView(makeCardWithAction(activity, name, "喵喵币 " + price, "购买", {
                             confirmBuyTitle(activity, name, 0, false, price)
                         }))
                     }
@@ -1667,6 +1735,37 @@ object FeatureDialogs {
                 listCol.addView(textView(activity, "加载失败：" + e.message, 13f, 0xFFE57373.toInt()))
             }
         }
+    }
+
+    /** 输入自定义称号 → 校验 → 二次确认购买 */
+    private fun askCustomTitle(activity: AppCompatActivity, pricePerChar: Int, maxLen: Int) {
+        val et = EditText(activity).apply {
+            hint = "输入自定义称号"
+            setTextColor(0xFFEDEDED.toInt())
+            setHintTextColor(0xFF6B6B6B.toInt())
+            textSize = 14f
+        }
+        val limit = if (maxLen > 0) maxLen else 64
+        MaterialAlertDialogBuilder(activity, R.style.DialogAnimation)
+            .setTitle("自定义称号")
+            .setMessage("支持中文、字母、数字、_、·、×，可穿插色码 &e / &#ffaa00；最长 " + limit + " 字" +
+                (if (pricePerChar > 0) "，每个可见字符 " + pricePerChar + " 喵喵币" else ""))
+            .setView(et)
+            .setPositiveButton("下一步") { _, _ ->
+                val raw = et.text.toString().trim()
+                if (raw.isEmpty()) {
+                    Toast.makeText(activity, "称号不能为空", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                val visible = titleVisibleLength(raw)
+                if (visible < 1 || visible > limit) {
+                    Toast.makeText(activity, "可见字符数需在 1~" + limit + " 之间", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                confirmBuyTitle(activity, raw, pricePerChar, true)
+            }
+            .setNegativeButton("取消", null)
+            .show()
     }
 
     /** 购买称号前的二次确认 */
@@ -1730,7 +1829,7 @@ object FeatureDialogs {
                             if (count > 0) append("拥有 ").append(count).append(" 次")
                             if (wearing) { if (isNotEmpty()) append(" · "); append("佩戴中") }
                         }
-                        rows.add(Triple(stripTitleColors(title), sub, if (!wearing) ({ wearTitle(activity, title) }) else null))
+                        rows.add(Triple(title, sub, if (!wearing) ({ wearTitle(activity, title) }) else null))
                     }
                 }
                 if (rows.isEmpty()) {
@@ -1755,13 +1854,26 @@ object FeatureDialogs {
                 val root = withContext(Dispatchers.IO) { LoadingOverlay.quiet { api.get("/titles/catalog") } }
                 val data = root.optJSONObject("data") ?: root
                 val arr = data.optJSONArray("presets") ?: toArray(root)
+                val custom = data.optJSONObject("custom")
+                val pricePerChar = custom?.optInt("price_per_char", 0) ?: 0
+                val maxLen = custom?.optInt("max_len", 0) ?: 0
+                val coins = data.optInt("coins", -1)
                 val rows = mutableListOf<Triple<String, String, (() -> Unit)?>>()
+                // 自定义称号入口（之前这个弹窗版里根本没有）
+                rows.add(Triple(
+                    "自定义称号",
+                    (if (pricePerChar > 0) "每个可见字符 " + pricePerChar + " 喵喵币" else "输入任意称号") +
+                        (if (maxLen > 0) "，最长 " + maxLen + " 字" else "") +
+                        (if (coins >= 0) " · 当前 " + coins + " 喵喵币" else ""),
+                    { askCustomTitle(activity, pricePerChar, maxLen) }
+                ))
                 if (arr != null) {
                     for (i in 0 until arr.length()) {
                         val o = arr.optJSONObject(i) ?: continue
                         val name = titleRaw(o)
                         val price = o.optInt("price", 0)
-                        rows.add(Triple(stripTitleColors(name), "喵喵币 " + price, { confirmBuyTitle(activity, name, 0, false, price) }))
+                        // 原文（带色码）交给 RichText 渲染
+                        rows.add(Triple(name, "喵喵币 " + price, { confirmBuyTitle(activity, name, 0, false, price) }))
                     }
                 }
                 dlg.dismiss()
@@ -1781,6 +1893,7 @@ object FeatureDialogs {
                 Triple("修改资料", "修改昵称和个人简介", { editProfile(activity) }),
                 Triple("修改用户名", "修改你的账号昵称", { changeUsername(activity) }),
                 Triple("修改密码", "修改登录密码", { changePassword(activity) }),
+                Triple("忘记原密码", "通过邮箱验证码重置密码", { showPasswordReset(activity) }),
                 Triple("解绑 QQ", "解除 QQ 账号绑定", { unbindQq(activity) }),
                 Triple("聊天密钥备份", "加密备份密钥，可用于换机/重装后恢复", { showKeyBackup(activity) }),
                 Triple("查看我的恢复码", "忘了恢复码？输入登录密码即可回看", { showRevealCode(activity) }),

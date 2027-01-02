@@ -1216,7 +1216,15 @@ object ChatPage {
                     if (!ChatIdentity.isCurrent(activity, owner)) return PullOutcome(false, updated)
                     val page = ChatApi.pullPage(activity, cursor) ?: return PullOutcome(false, updated)
                     if (!ChatIdentity.isCurrent(activity, owner)) return PullOutcome(false, updated)
-                    for (item in page.items) if (!deliver(item, retry = false)) return PullOutcome(false, updated)
+                    // 之前这里只要有一条解不开就 return false，整页中断、游标不动
+                    // → 重装/换设备/对端算法不同时，永远卡在第一批，表现为「对话根本拉不下来」。
+                    // 现在解不开的那条已由 deliver 存入 pending-ciphertext 等以后重试，
+                    // 其余照常入本地，游标继续前进。
+                    for (item in page.items) {
+                        if (!deliver(item, retry = false)) {
+                            LogManager.w("[CHAT] deferred undecryptable message, keep syncing")
+                        }
+                    }
                     if (page.nextCursor > cursor) {
                         if (!ChatStore.saveCursor(activity, owner, page.nextCursor)) return PullOutcome(false, updated)
                         cursor = page.nextCursor
