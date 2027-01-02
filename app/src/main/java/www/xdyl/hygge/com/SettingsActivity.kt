@@ -381,9 +381,7 @@ class SettingsActivity : AppCompatActivity() {
         val dir = LogManager.historyDir()
         val files = LogManager.historyFiles()
         val sb = StringBuilder()
-        sb.append("目录：").append(dir?.absolutePath ?: "(未初始化)").append("
-
-")
+        sb.append("目录：").append(dir?.absolutePath ?: "(未初始化)").append("\n\n")
         if (files.isEmpty()) {
             sb.append("还没有历史日志（保留 10 天，隔天自动打包为 zip）")
         } else {
@@ -395,8 +393,7 @@ class SettingsActivity : AppCompatActivity() {
                     f.length() > 1024 -> (f.length() / 1024).toString() + " KB"
                     else -> f.length().toString() + " B"
                 }
-                sb.append(f.name).append("    ").append(size).append("    ").append(d).append("
-")
+                sb.append(f.name).append("    ").append(size).append("    ").append(d).append("\n")
             }
         }
         MaterialAlertDialogBuilder(this, R.style.DialogAnimation)
