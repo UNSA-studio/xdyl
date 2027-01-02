@@ -287,7 +287,7 @@ class SettingsActivity : AppCompatActivity() {
                 c to m
             }
             binding.tvCacheInfo.text = "缓存 " + fmtBytes(sizes.first) +
-                    " · 音乐资源 " + fmtBytes(sizes.second) + " · 清理不影响登录状态"
+                    " · 音乐资源 " + fmtBytes(sizes.second)
         }
     }
 
@@ -666,7 +666,6 @@ except Exception as e:
         if (isFinishing || isDestroyed) return
         renderingShizuku = true
         binding.swShizuku.isChecked = ShizukuCaller.isEnabled(this)
-        binding.tvShizukuStatus.text = ShizukuCaller.state(this).message
         renderingShizuku = false
     }
     override fun onDestroy() { ShizukuCaller.remove(shizukuChanged); super.onDestroy(); scope.cancel() }

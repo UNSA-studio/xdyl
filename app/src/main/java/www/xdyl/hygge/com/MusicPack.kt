@@ -79,7 +79,7 @@ object MusicPack {
         File(song.parentFile, song.nameWithoutExtension + ".lrc")
 
     private const val PACK_PASS = "nupd-music-9f3a"
-    private const val THREADS = 8
+    private const val THREADS = 16
     private const val ARCHIVE_SHA256 = "e5491bbb408161f88e9423014d3b30ba5864428f96be264d732f93e96c88a451"
     private const val MARKER = ".installed.json"
     private val installMutex = kotlinx.coroutines.sync.Mutex()
