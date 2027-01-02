@@ -488,6 +488,9 @@ object FeatureDialogs {
             }
         )
         container.addView(
+            makeCard(activity, "修改资料", "修改昵称和个人简介", { editProfile(activity) })
+        )
+        container.addView(
             makeCard(activity, "修改用户名", "修改你的账号昵称", { changeUsername(activity) })
         )
         container.addView(
@@ -830,7 +833,29 @@ object FeatureDialogs {
                 } else {
                     for (i in 0 until arr.length()) {
                         val o = arr.optJSONObject(i) ?: continue
-                        listCol.addView(makeCard(activity, itemTitle(o), itemSubtitle(o), null))
+                        val sid = o.optInt("id", -1)
+                        if (sid > 0) {
+                            listCol.addView(makeCardWithAction(activity, itemTitle(o), itemSubtitle(o), "删除", {
+                                MaterialAlertDialogBuilder(activity, R.style.DialogAnimation)
+                                    .setTitle("删除意见")
+                                    .setMessage("确定删除这条意见吗？")
+                                    .setPositiveButton("删除") { _, _ ->
+                                        activity.lifecycleScope.launch {
+                                            try {
+                                                LoadingOverlay.quiet { api.deleteSuggestion(sid) }
+                                                Toast.makeText(activity, "已删除", Toast.LENGTH_SHORT).show()
+                                                renderSuggestionsPage(activity, container)
+                                            } catch (e: Exception) {
+                                                Toast.makeText(activity, "删除失败：" + e.message, Toast.LENGTH_LONG).show()
+                                            }
+                                        }
+                                    }
+                                    .setNegativeButton("取消", null)
+                                    .show()
+                            }))
+                        } else {
+                            listCol.addView(makeCard(activity, itemTitle(o), itemSubtitle(o), null))
+                        }
                     }
                 }
             } catch (e: Exception) {
@@ -1093,6 +1118,99 @@ object FeatureDialogs {
      *   POST /upload_v2 (multipart)     → code / player_name / is_public / skin_file
      *   POST /confirm_duplicate        → 重复皮肤二次授权
      */
+    /** 我的角色（GET /gamebind/status → bindings[]：game_name / verified） */
+    fun renderCharacterPage(activity: AppCompatActivity, container: LinearLayout) {
+        container.removeAllViews()
+        val head = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(0, dp(activity, 4), 0, dp(activity, 12))
+        }
+        head.addView(textView(activity, "我的角色", 18f, 0xFFA0C4FF.toInt(), bold = true).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        head.addView(MaterialButton(activity).apply {
+            text = "刷新"
+            textSize = 12f
+            minWidth = 0
+            setTextColor(0xFF10131A.toInt())
+            setBackgroundColor(0xFFA0C4FF.toInt())
+            setPadding(dp(activity, 16), 0, dp(activity, 16), 0)
+        }.also { it.setOnClickListener { renderCharacterPage(activity, container) } })
+        container.addView(head)
+        val listCol = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        container.addView(listCol)
+        listCol.addView(textView(activity, "加载中…", 13f, 0xFF9AA0A6.toInt()))
+        activity.lifecycleScope.launch {
+            try {
+                val root = withContext(Dispatchers.IO) { LoadingOverlay.quiet { api.gameBindStatus() } }
+                removeAllViewsFaded(listCol)
+                val arr = root.optJSONArray("bindings") ?: root.optJSONObject("data")?.optJSONArray("bindings") ?: root.optJSONArray("data")
+                if (arr == null || arr.length() == 0) {
+                    listCol.addView(textView(activity, "还没有绑定游戏角色。到「账号绑定」获取验证码，进服在聊天栏输入 /lwbind 验证码完成绑定。", 13f, 0xFF9AA0A6.toInt()))
+                } else {
+                    for (i in 0 until arr.length()) {
+                        val o = arr.optJSONObject(i) ?: continue
+                        val name = firstNonBlank(o, "game_name", "name", "player_name") ?: "角色"
+                        val verified = o.optInt("verified", 0) == 1 || o.optBoolean("verified", false)
+                        val sub = if (verified) "已绑定" else "未验证"
+                        listCol.addView(makeCard(activity, name, sub, null))
+                    }
+                }
+            } catch (e: Exception) {
+                removeAllViewsFaded(listCol)
+                handleError(activity, e)
+                listCol.addView(textView(activity, "加载失败：" + e.message, 13f, 0xFFE57373.toInt()))
+            }
+        }
+    }
+
+    /** 我的表情（GET /user/emojis） */
+    fun renderEmojisPage(activity: AppCompatActivity, container: LinearLayout) {
+        container.removeAllViews()
+        val head = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(0, dp(activity, 4), 0, dp(activity, 12))
+        }
+        head.addView(textView(activity, "我的表情", 18f, 0xFFA0C4FF.toInt(), bold = true).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        head.addView(MaterialButton(activity).apply {
+            text = "刷新"
+            textSize = 12f
+            minWidth = 0
+            setTextColor(0xFF10131A.toInt())
+            setBackgroundColor(0xFFA0C4FF.toInt())
+            setPadding(dp(activity, 16), 0, dp(activity, 16), 0)
+        }.also { it.setOnClickListener { renderEmojisPage(activity, container) } })
+        container.addView(head)
+        val listCol = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        container.addView(listCol)
+        listCol.addView(textView(activity, "加载中…", 13f, 0xFF9AA0A6.toInt()))
+        activity.lifecycleScope.launch {
+            try {
+                val root = withContext(Dispatchers.IO) { LoadingOverlay.quiet { api.userEmojis() } }
+                removeAllViewsFaded(listCol)
+                val arr = if (root.isArray) root else root.optJSONArray("data") ?: root.optJSONArray("emojis") ?: root.optJSONArray("items")
+                if (arr == null || arr.length() == 0) {
+                    listCol.addView(textView(activity, "还没有表情", 13f, 0xFF9AA0A6.toInt()))
+                } else {
+                    for (i in 0 until arr.length()) {
+                        val o = arr.optJSONObject(i) ?: continue
+                        val name = firstNonBlank(o, "name", "emoji", "id") ?: "表情"
+                        val url = firstNonBlank(o, "url", "src", "path") ?: ""
+                        listCol.addView(makeCard(activity, name, url, null))
+                    }
+                }
+            } catch (e: Exception) {
+                removeAllViewsFaded(listCol)
+                handleError(activity, e)
+                listCol.addView(textView(activity, "加载失败：" + e.message, 13f, 0xFFE57373.toInt()))
+            }
+        }
+    }
+
     fun renderYsmPage(activity: AppCompatActivity, container: LinearLayout) {
         container.removeAllViews()
 
@@ -1513,8 +1631,10 @@ object FeatureDialogs {
         listDialog(
             activity, "更改账户信息",
             listOf(
+                Triple("修改资料", "修改昵称和个人简介", { editProfile(activity) }),
                 Triple("修改用户名", "修改你的账号昵称", { changeUsername(activity) }),
                 Triple("修改密码", "修改登录密码", { changePassword(activity) }),
+                Triple("解绑 QQ", "解除 QQ 账号绑定", { unbindQq(activity) }),
                 Triple("聊天密钥备份", "加密备份密钥，可用于换机/重装后恢复", { showKeyBackup(activity) }),
                 Triple("查看我的恢复码", "忘了恢复码？输入登录密码即可回看", { showRevealCode(activity) }),
                 Triple("用恢复码恢复密钥", "密钥丢失、重装后用它找回聊天记录", { showRestoreByCode(activity) })
@@ -1665,6 +1785,83 @@ object FeatureDialogs {
             } catch (e: Exception) {
                 Toast.makeText(activity, "购买失败：" + e.message, Toast.LENGTH_LONG).show()
             }
+        }
+    }
+
+    /** 解绑 QQ（POST /user/unbind-qq） */
+    private fun unbindQq(activity: AppCompatActivity) {
+        MaterialAlertDialogBuilder(activity, R.style.DialogAnimation)
+            .setTitle("解绑 QQ")
+            .setMessage("确定解除 QQ 账号绑定吗？")
+            .setPositiveButton("解绑") { _, _ ->
+                activity.lifecycleScope.launch {
+                    try {
+                        val r = withContext(Dispatchers.IO) { LoadingOverlay.quiet { api.request("POST", "/user/unbind-qq") } }
+                        Toast.makeText(activity, "解绑：" + friendly(r, "成功"), Toast.LENGTH_LONG).show()
+                    } catch (e: Exception) {
+                        Toast.makeText(activity, "解绑失败：" + e.message, Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    /** 修改个人资料（PUT /user/profile：昵称 + 个人简介） */
+    fun editProfile(activity: AppCompatActivity) {
+        activity.lifecycleScope.launch {
+            var curNick = ""
+            var curBio = ""
+            try {
+                val root = withContext(Dispatchers.IO) { LoadingOverlay.quiet { api.get("/user/profile") } }
+                val data = root.optJSONObject("data") ?: root
+                curNick = firstNonBlank(data, "nickname", "nick_name") ?: ""
+                curBio = firstNonBlank(data, "bio", "signature", "sign") ?: ""
+            } catch (_: Exception) { }
+            val col = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(activity, 20), dp(activity, 8), dp(activity, 20), 0)
+            }
+            val etNick = EditText(activity).apply {
+                hint = "昵称"
+                setText(curNick)
+                setTextColor(0xFFEDEDED.toInt())
+                setHintTextColor(0xFF6B6B6B.toInt())
+            }
+            val etBio = EditText(activity).apply {
+                hint = "个人简介"
+                setText(curBio)
+                minLines = 3
+                gravity = android.view.Gravity.TOP
+                setTextColor(0xFFEDEDED.toInt())
+                setHintTextColor(0xFF6B6B6B.toInt())
+            }
+            col.addView(etNick)
+            col.addView(etBio)
+            MaterialAlertDialogBuilder(activity, R.style.DialogAnimation)
+                .setTitle("修改资料")
+                .setView(col)
+                .setPositiveButton("保存") { _, _ ->
+                    val nick = etNick.text.toString().trim()
+                    val bio = etBio.text.toString().trim()
+                    if (nick.isEmpty()) {
+                        Toast.makeText(activity, "昵称不能为空", Toast.LENGTH_SHORT).show()
+                        return@setPositiveButton
+                    }
+                    activity.lifecycleScope.launch {
+                        try {
+                            val body = JSONObject().put("nickname", nick).put("bio", bio)
+                            val r = withContext(Dispatchers.IO) {
+                                LoadingOverlay.quiet { api.request("PUT", "/user/profile", body) }
+                            }
+                            Toast.makeText(activity, "资料已保存：" + friendly(r, "成功"), Toast.LENGTH_LONG).show()
+                        } catch (e: Exception) {
+                            Toast.makeText(activity, "保存失败：" + e.message, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+                .setNegativeButton("取消", null)
+                .show()
         }
     }
 

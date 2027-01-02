@@ -1341,7 +1341,9 @@ class MainActivity : AppCompatActivity() {
                     communityBinding.chipBindings,
                     communityBinding.chipAfdian,
                     communityBinding.chipYsm,
-                    communityBinding.chipChat
+                    communityBinding.chipChat,
+                    communityBinding.chipEmojis,
+                    communityBinding.chipCharacter
                 ).forEach { it.alpha = 0.5f }
                 showCommunityList()
                 loadCommunityTab(key)
@@ -1359,7 +1361,8 @@ class MainActivity : AppCompatActivity() {
             communityBinding.chipMyItems, communityBinding.chipPlaytime, communityBinding.chipMarket,
             communityBinding.chipPolls, communityBinding.chipSeasons, communityBinding.chipSuggestions,
             communityBinding.chipPvp, communityBinding.chipBindings, communityBinding.chipAfdian,
-            communityBinding.chipYsm, communityBinding.chipChat
+            communityBinding.chipYsm, communityBinding.chipChat, communityBinding.chipEmojis,
+            communityBinding.chipCharacter
         ).forEach { it.alpha = 0.5f }
         // ===== 社区扩展功能入口（点击后整页展示，不是弹窗） =====
         communityBinding.chipTasks.setOnClickListener { openCommunityFeature("tasks") }
@@ -1376,6 +1379,8 @@ class MainActivity : AppCompatActivity() {
         communityBinding.chipAfdian.setOnClickListener { openCommunityFeature("afdian") }
         communityBinding.chipChat.setOnClickListener { openCommunityFeature("chat") }
         communityBinding.chipYsm.setOnClickListener { openCommunityFeature("ysm") }
+        communityBinding.chipEmojis.setOnClickListener { openCommunityFeature("emojis") }
+        communityBinding.chipCharacter.setOnClickListener { openCommunityFeature("character") }
         // 发帖按钮
         communityBinding.fabNewPost.setOnClickListener {
             FeatureDialogs.showNewPost(this) { loadCommunityTab("FORUM") }
@@ -1397,7 +1402,9 @@ class MainActivity : AppCompatActivity() {
             communityBinding.chipBindings,
             communityBinding.chipAfdian,
             communityBinding.chipYsm,
-            communityBinding.chipChat
+            communityBinding.chipChat,
+            communityBinding.chipEmojis,
+            communityBinding.chipCharacter
         )
         all.forEach { it.alpha = 0.5f }
         val active = when (type) {
@@ -1414,6 +1421,8 @@ class MainActivity : AppCompatActivity() {
             "bindings" -> communityBinding.chipBindings
             "afdian" -> communityBinding.chipAfdian
             "chat" -> communityBinding.chipChat
+            "emojis" -> communityBinding.chipEmojis
+            "character" -> communityBinding.chipCharacter
             else -> communityBinding.chipYsm
         }
         active.alpha = 1f
@@ -1438,6 +1447,8 @@ class MainActivity : AppCompatActivity() {
             "afdian" -> FeatureDialogs.renderAfdianPage(this, c)
             "ysm" -> FeatureDialogs.renderYsmPage(this, c)
             "chat" -> ChatPage.renderConversations(this, c)
+            "emojis" -> FeatureDialogs.renderEmojisPage(this, c)
+            "character" -> FeatureDialogs.renderCharacterPage(this, c)
         }
     }
 
@@ -1958,6 +1969,10 @@ class MainActivity : AppCompatActivity() {
         scope.launch {
             try {
                 val root = LoadingOverlay.quiet { api.get("/notifications") }
+                runCatching { LoadingOverlay.quiet { api.notificationsUnread() } }.onSuccess { u ->
+                    val c = u.optInt("count", u.optJSONObject("data")?.optInt("count", 0) ?: 0)
+                    if (c > 0) profileBinding.btnNotifications.text = "我的通知（" + c + "）"
+                }
                 val items = api.extractList(root)
                 val sb = StringBuilder()
                 for (i in 0 until items.length()) {
