@@ -430,9 +430,13 @@ class ApiClient(private val session: SessionStore) {
             "DELETE" -> builder.delete()
             else -> builder.get()
         }
+        val t0 = System.currentTimeMillis()
         val resp = client.newCall(builder.build()).execute()
+        val cost = System.currentTimeMillis() - t0
         resp.use { r ->
             val text = r.body?.string() ?: "{}"
+            LogManager.log(if (r.isSuccessful) LogManager.Level.INFO else LogManager.Level.WARN,
+                "[API] " + method + " " + path + " -> " + r.code + " " + cost + "ms " + text.length + "B")
             if (requiresAuth && session.sessionId != owner) throw ApiException(409, "账户已切换，请重试")
             val root = try { JSONObject(text) } catch (e: Exception) { JSONObject().put("code", r.code) }
             // 401 → 刷新重放一次

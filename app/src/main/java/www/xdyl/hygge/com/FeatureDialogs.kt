@@ -463,21 +463,41 @@ object FeatureDialogs {
         doLoad()
     }
 
-    /** 我的称号（页面）：点一下佩戴 */
+    /** 我的称号（页面）：点一下佩戴。返回 {items:[{title,count,first_at,wearing}]} */
     fun renderTitlesPage(activity: AppCompatActivity, container: LinearLayout) {
         renderPage(activity, container, "我的称号", "/titles/mine", actionText = "佩戴") { o ->
-            val id = o.optInt("id", -1)
-            val worn = o.optInt("worn", 0) == 1 || o.optBoolean("worn", false)
+            val title = titleText(o)
+            val wearing = o.optInt("wearing", 0) == 1 || o.optBoolean("wearing", false)
+            val count = o.optInt("count", 0)
+            val firstAt = firstNonBlank(o, "first_at", "created_at") ?: ""
             val sub = buildString {
-                append(itemSubtitle(o))
-                if (worn) append(" · 佩戴中")
+                if (count > 0) append("拥有 ").append(count).append(" 次")
+                if (firstAt.isNotBlank()) {
+                    if (isNotEmpty()) append(" · ")
+                    append("最早获得 ").append(firstAt.take(19))
+                }
+                if (wearing) {
+                    if (isNotEmpty()) append(" · ")
+                    append("佩戴中")
+                }
             }
-            Triple(
-                itemTitle(o), sub,
-                if (!worn && id > 0) ({ wearTitle(activity, id, itemTitle(o)); }) else null
-            )
+            Triple(title, sub, if (!wearing) ({ wearTitle(activity, title) }) else null)
         }
     }
+
+    /** 称号原文（title 优先，去 emoji 但保留颜色代码，因为服务端按原文匹配） */
+    private fun titleRaw(o: JSONObject): String =
+        firstNonBlank(o, "title", "name") ?: ""
+
+    /** 展示用称号（去掉颜色代码后显示） */
+    private fun titleText(o: JSONObject): String = stripTitleColors(titleRaw(o)).ifBlank { "称号" }
+
+    /** 去掉 Minecraft 颜色代码（&a / &#rrggbb） */
+    private fun stripTitleColors(s: String): String =
+        s.replace(Regex("&#[0-9a-fA-F]{6}|&[0-9a-fA-Fk-oK-ORr]"), "")
+
+    /** 可见字符数（去色码后） */
+    private fun titleVisibleLength(s: String): Int = stripTitleColors(s).length
 
     /** 账户信息（页面）：改用户名 / 改密码 */
     fun renderAccountPage(activity: AppCompatActivity, container: LinearLayout) {
@@ -1528,12 +1548,143 @@ object FeatureDialogs {
     fun renderCategoriesPage(activity: AppCompatActivity, container: LinearLayout) =
         renderPage(activity, container, "论坛分类", "/forum/categories")
 
-    /** 称号商店（页面） */
-    fun renderTitleShopPage(activity: AppCompatActivity, container: LinearLayout) =
-        renderPage(activity, container, "称号商店", "/titles/catalog", actionText = "购买") { o ->
-            val id = o.optInt("id", -1)
-            Triple(itemTitle(o), itemSubtitle(o), { buyTitle(activity, id, itemTitle(o)); })
+    /** 称号商店（页面）：GET /titles/catalog → {presets[], custom{price_per_char,max_len}, my_title, coins} */
+    fun renderTitleShopPage(activity: AppCompatActivity, container: LinearLayout) {
+        container.removeAllViews()
+        val head = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(0, dp(activity, 4), 0, dp(activity, 12))
         }
+        head.addView(textView(activity, "称号商店", 18f, 0xFFA0C4FF.toInt(), bold = true).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        head.addView(MaterialButton(activity).apply {
+            text = "刷新"
+            textSize = 12f
+            minWidth = 0
+            setTextColor(0xFF10131A.toInt())
+            setBackgroundColor(0xFFA0C4FF.toInt())
+            setPadding(dp(activity, 16), 0, dp(activity, 16), 0)
+        }.also { it.setOnClickListener { renderTitleShopPage(activity, container) } })
+        container.addView(head)
+
+        val listCol = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        container.addView(listCol)
+        listCol.addView(textView(activity, "加载中…", 13f, 0xFF9AA0A6.toInt()))
+
+        activity.lifecycleScope.launch {
+            try {
+                val root = withContext(Dispatchers.IO) { LoadingOverlay.quiet { api.get("/titles/catalog") } }
+                removeAllViewsFaded(listCol)
+                val data = root.optJSONObject("data") ?: root
+                val presets = data.optJSONArray("presets") ?: data.optJSONArray("items")
+                val custom = data.optJSONObject("custom")
+                val pricePerChar = custom?.optInt("price_per_char", 0) ?: 0
+                val maxLen = custom?.optInt("max_len", 0) ?: 0
+                val myTitle = firstNonBlank(data, "my_title", "title") ?: ""
+                val coins = data.optInt("coins", -1)
+
+                // 当前佩戴 + 喵喵币
+                val info = buildString {
+                    if (myTitle.isNotBlank()) append("当前称号：").append(stripTitleColors(myTitle))
+                    if (coins >= 0) {
+                        if (isNotEmpty()) append(" · ")
+                        append("喵喵币 ").append(coins)
+                    }
+                }
+                if (info.isNotBlank()) {
+                    listCol.addView(textView(activity, info, 12.5f, 0xFF9AA0A6.toInt()).apply {
+                        setPadding(0, 0, 0, dp(activity, 8))
+                    })
+                }
+
+                // 自定义称号输入
+                val etCustom = EditText(activity).apply {
+                    hint = "输入自定义称号"
+                    setTextColor(0xFFEDEDED.toInt())
+                    setHintTextColor(0xFF6B6B6B.toInt())
+                    textSize = 14f
+                }
+                val tvCustomHint = textView(activity, "", 12f, 0xFF9AA0A6.toInt())
+                val btnCustomBuy = MaterialButton(activity).apply {
+                    text = "购买自定义称号"
+                    textSize = 13f
+                    setTextColor(0xFF10131A.toInt())
+                    setBackgroundColor(0xFFA0C4FF.toInt())
+                }
+                listCol.addView(etCustom)
+                listCol.addView(tvCustomHint)
+                listCol.addView(btnCustomBuy)
+
+                fun refreshHint() {
+                    val raw = etCustom.text.toString().trim()
+                    if (raw.isEmpty()) {
+                        tvCustomHint.text = if (pricePerChar > 0) "每个可见字符 " + pricePerChar + " 喵喵币" + (if (maxLen > 0) "，最长 " + maxLen + " 字" else "") else ""
+                        btnCustomBuy.isEnabled = false
+                        return
+                    }
+                    val visible = titleVisibleLength(raw)
+                    val ok = visible in 1..(if (maxLen > 0) maxLen else 64) && raw.length <= 64
+                    tvCustomHint.text = if (ok) {
+                        if (pricePerChar > 0) "将花费 " + (visible * pricePerChar) + " 喵喵币（" + visible + " 个可见字符）" else ""
+                    } else {
+                        "自定义称号仅支持中文、字母、数字、_、·、×（可穿插色码 &e / &#ffaa00），最长 " + (if (maxLen > 0) maxLen else 64) + " 字"
+                    }
+                    tvCustomHint.setTextColor(if (ok) 0xFF9AA0A6.toInt() else 0xFFE57373.toInt())
+                    btnCustomBuy.isEnabled = ok
+                }
+                etCustom.addTextChangedListener(object : android.text.TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { refreshHint() }
+                    override fun afterTextChanged(s: android.text.Editable?) {}
+                })
+                refreshHint()
+                btnCustomBuy.setOnClickListener {
+                    val raw = etCustom.text.toString().trim()
+                    if (raw.isNotEmpty()) confirmBuyTitle(activity, raw, pricePerChar, true)
+                }
+
+                // 预设称号
+                if (presets != null && presets.length() > 0) {
+                    listCol.addView(textView(activity, "预设称号", 14f, 0xFFA0C4FF.toInt(), bold = true).apply {
+                        setPadding(0, dp(activity, 10), 0, dp(activity, 6))
+                    })
+                    for (i in 0 until presets.length()) {
+                        val o = presets.optJSONObject(i) ?: continue
+                        val name = titleRaw(o)
+                        val price = o.optInt("price", 0)
+                        listCol.addView(makeCardWithAction(activity, stripTitleColors(name), "喵喵币 " + price, "购买", {
+                            confirmBuyTitle(activity, name, 0, false, price)
+                        }))
+                    }
+                } else {
+                    listCol.addView(textView(activity, "暂无预设称号", 13f, 0xFF9AA0A6.toInt()))
+                }
+            } catch (e: Exception) {
+                removeAllViewsFaded(listCol)
+                handleError(activity, e)
+                listCol.addView(textView(activity, "加载失败：" + e.message, 13f, 0xFFE57373.toInt()))
+            }
+        }
+    }
+
+    /** 购买称号前的二次确认 */
+    private fun confirmBuyTitle(activity: AppCompatActivity, rawTitle: String, pricePerChar: Int, isCustom: Boolean, presetPrice: Int = 0) {
+        val visible = titleVisibleLength(rawTitle)
+        val price = if (isCustom) visible * pricePerChar else presetPrice
+        val msg = if (isCustom) {
+            "自定义称号「" + stripTitleColors(rawTitle) + "」需要 " + price + " 喵喵币（" + visible + " 个可见字符 × " + pricePerChar + "/字），确定购买？"
+        } else {
+            "花费 " + price + " 喵喵币购买称号「" + stripTitleColors(rawTitle) + "」？"
+        }
+        MaterialAlertDialogBuilder(activity, R.style.DialogAnimation)
+            .setTitle("确认购买")
+            .setMessage(msg)
+            .setPositiveButton("购买") { _, _ -> buyTitle(activity, rawTitle) }
+            .setNegativeButton("取消", null)
+            .show()
+    }
 
     // ==================== 弹窗模式（保留） ====================
 
@@ -1572,18 +1723,14 @@ object FeatureDialogs {
                 if (arr != null) {
                     for (i in 0 until arr.length()) {
                         val o = arr.optJSONObject(i) ?: continue
-                        val id = o.optInt("id", -1)
-                        val worn = o.optInt("worn", 0) == 1 || o.optBoolean("worn", false)
+                        val title = titleRaw(o)
+                        val wearing = o.optInt("wearing", 0) == 1 || o.optBoolean("wearing", false)
+                        val count = o.optInt("count", 0)
                         val sub = buildString {
-                            append(itemSubtitle(o))
-                            if (worn) append(" · 佩戴中")
+                            if (count > 0) append("拥有 ").append(count).append(" 次")
+                            if (wearing) { if (isNotEmpty()) append(" · "); append("佩戴中") }
                         }
-                        rows.add(
-                            Triple(
-                                itemTitle(o), sub,
-                                if (!worn && id > 0) ({ wearTitle(activity, id, itemTitle(o)); }) else null
-                            )
-                        )
+                        rows.add(Triple(stripTitleColors(title), sub, if (!wearing) ({ wearTitle(activity, title) }) else null))
                     }
                 }
                 if (rows.isEmpty()) {
@@ -1606,15 +1753,15 @@ object FeatureDialogs {
         activity.lifecycleScope.launch {
             try {
                 val root = withContext(Dispatchers.IO) { LoadingOverlay.quiet { api.get("/titles/catalog") } }
-                val arr = toArray(root)
+                val data = root.optJSONObject("data") ?: root
+                val arr = data.optJSONArray("presets") ?: toArray(root)
                 val rows = mutableListOf<Triple<String, String, (() -> Unit)?>>()
                 if (arr != null) {
                     for (i in 0 until arr.length()) {
                         val o = arr.optJSONObject(i) ?: continue
-                        val id = o.optInt("id", -1)
-                        rows.add(
-                            Triple(itemTitle(o), itemSubtitle(o), { buyTitle(activity, id, itemTitle(o)); })
-                        )
+                        val name = titleRaw(o)
+                        val price = o.optInt("price", 0)
+                        rows.add(Triple(stripTitleColors(name), "喵喵币 " + price, { confirmBuyTitle(activity, name, 0, false, price) }))
                     }
                 }
                 dlg.dismiss()
@@ -1764,24 +1911,36 @@ object FeatureDialogs {
         }
     }
 
-    private fun wearTitle(activity: AppCompatActivity, id: Int, name: String) {
+    private fun wearTitle(activity: AppCompatActivity, rawTitle: String) {
         activity.lifecycleScope.launch {
             try {
-                val body = JSONObject().put("title", name)
-                val r = LoadingOverlay.quiet { api.request("POST", "/titles/wear", body) }
-                Toast.makeText(activity, "已佩戴：$name（" + friendly(r, "成功") + "）", Toast.LENGTH_LONG).show()
+                val body = JSONObject().put("title", rawTitle)
+                val r = withContext(Dispatchers.IO) { LoadingOverlay.quiet { api.request("POST", "/titles/wear", body) } }
+                val granted = r.optBoolean("granted", true)
+                val shown = stripTitleColors(rawTitle)
+                if (granted) {
+                    Toast.makeText(activity, "已佩戴：" + shown, Toast.LENGTH_LONG).show()
+                } else {
+                    Toast.makeText(activity, "已佩戴：" + shown + "（游戏内同步稍后补发）", Toast.LENGTH_LONG).show()
+                }
             } catch (e: Exception) {
                 Toast.makeText(activity, "佩戴失败：" + e.message, Toast.LENGTH_LONG).show()
             }
         }
     }
 
-    private fun buyTitle(activity: AppCompatActivity, id: Int, name: String) {
+    private fun buyTitle(activity: AppCompatActivity, rawTitle: String) {
         activity.lifecycleScope.launch {
             try {
-                val body = JSONObject().put("title", name)
-                val r = LoadingOverlay.quiet { api.request("POST", "/titles/buy", body) }
-                Toast.makeText(activity, "购买：$name（" + friendly(r, "成功") + "）", Toast.LENGTH_LONG).show()
+                val body = JSONObject().put("title", rawTitle)
+                val r = withContext(Dispatchers.IO) { LoadingOverlay.quiet { api.request("POST", "/titles/buy", body) } }
+                val shown = stripTitleColors(rawTitle)
+                val coins = firstNonBlank(r, "new_coins", "coins")
+                val granted = r.optBoolean("granted_in_game", true)
+                val extra = if (granted) "" else "（游戏内发放暂未送达，请联系管理员补发）"
+                val msg = if (coins != null) "称号购买成功：" + shown + "，剩余喵喵币 " + coins + extra
+                          else "称号购买成功：" + shown + extra
+                Toast.makeText(activity, msg, Toast.LENGTH_LONG).show()
             } catch (e: Exception) {
                 Toast.makeText(activity, "购买失败：" + e.message, Toast.LENGTH_LONG).show()
             }

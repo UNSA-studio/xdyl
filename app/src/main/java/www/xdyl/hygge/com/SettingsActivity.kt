@@ -81,6 +81,7 @@ class SettingsActivity : AppCompatActivity() {
             // 结果点一下就被弹回主界面。改成在本页直接导出，页面保持不动。
             exportLogHere()
         }
+        binding.btnHistoryLog.setOnClickListener { showHistoryLogs() }
 
         binding.btnPingServer.setOnClickListener {
             startPing("82.157.155.86", binding.tvPingServerResult, true, binding.ldPingServer)
@@ -373,6 +374,37 @@ class SettingsActivity : AppCompatActivity() {
         super.onResume()
         updateThreadHint()
         renderShizuku()
+    }
+
+    /** 历史日志：列出 Android/data 下的每日日志文件，可导出当天合并文本 */
+    private fun showHistoryLogs() {
+        val dir = LogManager.historyDir()
+        val files = LogManager.historyFiles()
+        val sb = StringBuilder()
+        sb.append("目录：").append(dir?.absolutePath ?: "(未初始化)").append("
+
+")
+        if (files.isEmpty()) {
+            sb.append("还没有历史日志（保留 10 天，隔天自动打包为 zip）")
+        } else {
+            for (f in files) {
+                val d = java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault())
+                    .format(java.util.Date(f.lastModified()))
+                val size = when {
+                    f.length() > 1 shl 20 -> String.format(java.util.Locale.US, "%.1f MB", f.length() / 1048576.0)
+                    f.length() > 1024 -> (f.length() / 1024).toString() + " KB"
+                    else -> f.length().toString() + " B"
+                }
+                sb.append(f.name).append("    ").append(size).append("    ").append(d).append("
+")
+            }
+        }
+        MaterialAlertDialogBuilder(this, R.style.DialogAnimation)
+            .setTitle("历史日志")
+            .setMessage(sb.toString())
+            .setPositiveButton("导出当前日志", { _, _ -> exportLogHere() })
+            .setNegativeButton("关闭", null)
+            .show()
     }
 
     /** 就地导出日志：留在设置页，完成后 Toast 提示路径 */

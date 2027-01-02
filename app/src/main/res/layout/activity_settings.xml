@@ -766,6 +766,16 @@
                     app:backgroundTint="@color/primary_light_blue"
                     android:layout_marginStart="12dp"
                     android:textSize="16sp"/>
+                <Button
+                    android:id="@+id/btnHistoryLog"
+                    android:layout_width="0dp"
+                    android:layout_height="48dp"
+                    android:layout_weight="1"
+                    android:layout_marginStart="8dp"
+                    android:text="历史日志"
+                    android:textColor="@android:color/black"
+                    app:backgroundTint="@color/primary_light_blue"
+                    android:textSize="16sp"/>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
         <com.google.android.material.card.MaterialCardView
